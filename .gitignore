@@ -1,0 +1,30 @@
+# Godot engine cache & temporary files
+game/.godot/
+*.import
+*.translation
+
+# Secrets & runtime data (never commit credentials or local saves)
+.env
+.env.*
+*.key
+*.pem
+
+# Generated / scratch GPU capture PNGs & Blender backups
+game/*/tools/captures/
+*.blend1
+*.blend2
+*.blender.log
+*.log
+*.tmp
+
+# Locally generated or third-party scratch audio (regenerate via scripts; keep repo clean)
+game/*/assets/audio/generated/
+game/*/assets/audio/scratch/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+__pycache__/
+*.pyc
+.worktrees/

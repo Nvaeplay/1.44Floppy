@@ -1,0 +1,17 @@
+Starting Contender D (Gemini Neon Medium) Wizard Spike Build...
+=== MEASUREMENTS ===
+Wizard Body Height: 1.3000 m (Z: 0.0000 .. 1.3000)
+Staff Height:       1.3700 m (Z: 0.0000 .. 1.3700)
+Triangle Count:     2898
+Material Count:     8
+Bone Count:         9
+Walk Head Travel:   15.62 cm
+Idle Head Travel:   2.84 cm
+Walk Floor Min Z:   0.0000 m
+Idle Floor Min Z:   0.0000 m
+Exported GLB: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon\wizard.glb (156912 bytes)
+Rendered K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon\view_back34.png
+Rendered K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon\view_front34.png
+Rendered K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon\view_side.png
+Rendered K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon\view_walk.png
+BUILD SUCCESS

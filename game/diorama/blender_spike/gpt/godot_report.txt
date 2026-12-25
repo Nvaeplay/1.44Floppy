@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+append_from_file = OK
+Meshes=1 triangles=3468 materials=14 textures={ "Seven pleats": (256.0, 128.0), "Blackthorn": (128.0, 128.0), "Winter shard": (64.0, 64.0) }
+Skeleton3D bones=9 ["Root", "Pelvis_Cloak", "Head", "Hat_Mid", "Hat_Tip", "Arm_R", "Staff", "Foot_L", "Foot_R"]
+AnimationPlayer ["Idle", "Walk"]
+Idle head travel (m)=0.008
+Idle length=0.66666668653488 tracks=8 stepped=8 matching endpoints=8 loop_mode=0
+Walk head travel (m)=0.144
+Walk length=0.66666668653488 tracks=14 stepped=14 matching endpoints=14 loop_mode=0
+GLB validation failures=0

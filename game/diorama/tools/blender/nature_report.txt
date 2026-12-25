@@ -1,0 +1,56 @@
+Blender 4.5.18 LTS
+tree_hero: 31 puffs, leaf whorls {'Mat_CanopyLow': 29, 'Mat_CanopyMid': 64, 'Mat_CanopyHigh': 33}
+tree_hero/TreeTrunk: 2397 triangles {'Mat_Bark': 2397}, 1349 vertices
+   x -2.022..2.147  y -0.650..4.482  z -1.817..1.514  radius 2.172  corner normals against their face: 0
+   roots reach +X 1.531, +Z 1.514, -X 1.910, -Z 1.817
+tree_hero/TreeCanopy: 3954 triangles {'Mat_CanopyHigh': 390, 'Mat_CanopyLow': 1882, 'Mat_CanopyMid': 1682}, 5126 vertices
+   x -3.008..2.940  y 2.506..5.342  z -2.349..1.928  radius 3.037  corner normals against their face: 0
+tree_hero: 6351 triangles, budget 4000..6500 OK
+tree_hero.glb: 310200 bytes, nodes ['TreeTrunk', 'TreeCanopy'], images ['bark', 'foliage'], samplers [{'magFilter': 9728, 'minFilter': 9984}]
+   Mat_Bark: factor [1, 1, 1, 1], textured True, emissive 0
+   Mat_CanopyLow: factor [0.144, 0.011, 0.445, 1], textured True, emissive 0
+   Mat_CanopyMid: factor [0.342, 0.022, 0.807, 1], textured True, emissive 0
+   Mat_CanopyHigh: factor [0.855, 0.258, 1, 1], textured True, emissive 0
+tree_small: 19 puffs, leaf whorls {'Mat_CanopyLow': 9, 'Mat_CanopyMid': 40, 'Mat_CanopyHigh': 20}
+tree_small: trunk radius from the axis, y 0..1, roots aside: 0.326 m
+tree_small/TreeTrunk.001: 1237 triangles {'Mat_Bark': 1237}, 692 vertices
+   x -1.002..1.109  y -0.528..2.331  z -0.845..0.888  radius 1.112  corner normals against their face: 0
+   roots reach +X 0.836, +Z 0.888, -X 0.918, -Z 0.845
+tree_small/TreeCanopy.001: 2240 triangles {'Mat_CanopyHigh': 230, 'Mat_CanopyLow': 990, 'Mat_CanopyMid': 1020}, 2861 vertices
+   x -1.596..1.751  y 1.352..3.098  z -1.576..1.420  radius 1.781  corner normals against their face: 0
+tree_small: 3477 triangles, budget 2000..3500 OK
+tree_small.glb: 180104 bytes, nodes ['TreeTrunk', 'TreeCanopy'], images ['bark', 'foliage'], samplers [{'magFilter': 9728, 'minFilter': 9984}]
+   Mat_Bark: factor [1, 1, 1, 1], textured True, emissive 0
+   Mat_CanopyLow: factor [0.144, 0.011, 0.445, 1], textured True, emissive 0
+   Mat_CanopyMid: factor [0.342, 0.022, 0.807, 1], textured True, emissive 0
+   Mat_CanopyHigh: factor [0.855, 0.258, 1, 1], textured True, emissive 0
+crystal_cluster: shards 472, base 132 triangles
+crystal_cluster/CrystalShards: 472 triangles {'Mat_Crystal': 472}, 834 vertices
+   x -0.441..0.445  y -0.126..1.274  z -0.438..0.429  radius 0.479  corner normals against their face: 0
+crystal_cluster/CrystalBase: 132 triangles {'Mat_CrystalRock': 132}, 396 vertices
+   x -0.420..0.484  y -0.200..0.160  z -0.435..0.488  radius 0.488  corner normals against their face: 0
+crystal_cluster: 604 triangles, budget 400..800 OK
+crystal_cluster.glb: 54400 bytes, nodes ['CrystalShards', 'CrystalBase'], images ['crystal_facet', 'cliff_stone'], samplers [{'magFilter': 9728, 'minFilter': 9984}]
+   Mat_Crystal: factor [1, 1, 1, 1], textured True, emissive [0.800000011920929, 0.800000011920929, 0.800000011920929]
+   Mat_CrystalRock: factor [1, 1, 1, 1], textured True, emissive 0
+crystal_cluster_alt: shards 470, base 132 triangles
+crystal_cluster_alt/CrystalShards.001: 470 triangles {'Mat_Crystal': 470}, 866 vertices
+   x -0.411..0.483  y -0.119..1.224  z -0.425..0.468  radius 0.490  corner normals against their face: 0
+crystal_cluster_alt/CrystalBase.001: 132 triangles {'Mat_CrystalRock': 132}, 396 vertices
+   x -0.451..0.433  y -0.200..0.167  z -0.479..0.456  radius 0.488  corner normals against their face: 0
+crystal_cluster_alt: 602 triangles, budget 400..800 OK
+crystal_cluster_alt.glb: 55424 bytes, nodes ['CrystalShards', 'CrystalBase'], images ['crystal_facet', 'cliff_stone'], samplers [{'magFilter': 9728, 'minFilter': 9984}]
+   Mat_Crystal: factor [1, 1, 1, 1], textured True, emissive [0.800000011920929, 0.800000011920929, 0.800000011920929]
+   Mat_CrystalRock: factor [1, 1, 1, 1], textured True, emissive 0
+preview tint Mat_CanopyLow: [0.85, 0.84, 0.89]
+preview tint Mat_CanopyMid: [2.01, 1.71, 1.61]
+preview tint Mat_CanopyHigh: [2.5, 4.0, 1.24]
+Rendered trees_0
+Rendered trees_1
+Rendered trees_2
+Rendered trees_3
+Rendered crystals_0
+Rendered crystals_1
+Rendered crystals_2
+Rendered crystals_3
+DONE

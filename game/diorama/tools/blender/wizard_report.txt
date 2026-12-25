@@ -1,0 +1,35 @@
+Blender 4.5.18 LTS
+Triangles by part: {'Cloak': 1176, 'Cowl': 240, 'Clasp': 8, 'Hat': 746, 'Face': 96, 'Arms': 436, 'HandL': 72, 'Boot_L': 112, 'Boot_R': 112, 'Staff': 453, 'Crystal': 24}
+Triangles: 3475  vertices: 2019
+Body x/y/z: [(-0.45, 0.429), (-0.349, 0.393), (0.0, 1.3)]  staff x/y/z: [(-0.509, -0.295), (-0.372, -0.15), (0.0, 1.38)]
+Hem x/y/z: [(-0.366, 0.366), (-0.346, 0.393), (0.028, 0.12)]
+Height 1.300 m, hat share 35.8%
+Vertices whose weights do not sum to 1: 0  most influences: 3
+Back faces seen from outside: 129 of 50912 rays {'Gold': 46, 'Lining': 45, 'Cloak': 38}
+Action Walk: 63 curves, 567 keys, all CONSTANT: True
+Action Idle: 63 curves, 567 keys, all CONSTANT: True
+Action Cast: 63 curves, 378 keys, all CONSTANT: True
+Walk: head travel 0.148 m, hat tip travel 0.271 m, lowest point -0.0000, staff foot ['-0.000', '-0.000', '0.000', '-0.000', '-0.000', '0.022', '0.034', '0.018'], boots ['-0.000', '-0.000', '0.000', '-0.000', '-0.000', '-0.000', '-0.000', '-0.000']
+Idle: head travel 0.007 m, hat tip travel 0.017 m, lowest point -0.0000, staff foot ['0.000', '-0.000', '0.000', '0.000', '0.000', '0.000', '0.000', '0.000'], boots ['-0.000', '-0.000', '-0.000', '-0.000', '-0.000', '-0.000', '-0.000', '-0.000']
+Cast: head travel 0.082 m, hat tip travel 0.240 m, lowest point -0.0000, staff foot ['0.000', '0.217', '0.243', '0.040', '-0.000', '-0.000'], boots ['-0.000', '-0.000', '-0.000', '-0.000', '-0.000', '-0.000']
+Crystal centre at rest, Godot Y-up model space: (-0.390000, 1.222000, 0.275000)
+Staff bone head at rest, Godot Y-up model space: (-0.390000, 0.600000, 0.275000)
+CRYSTAL OFFSET from the Staff bone head, Godot Y-up: (0.000000, 0.622000, -0.000000)
+  the same point in the bone's own axes (Y along the bone): (-0.000000, 0.622000, 0.000000)
+  crystal_world_position = skeleton.global_transform * skeleton.get_bone_global_pose(Staff) * offset
+  Cast frame  0: crystal lift -0.011, forward -0.147 m, grip lift -0.004, fist off the staff 0.00000, lowest -0.0000, furthest vertex from rest 0.17283
+  Cast frame  2: crystal lift +0.140, forward +0.308 m, grip lift +0.185, fist off the staff 0.00010, lowest -0.0000, furthest vertex from rest 0.38929
+  Cast frame  4: crystal lift +0.219, forward +0.200 m, grip lift +0.235, fist off the staff 0.00000, lowest -0.0000, furthest vertex from rest 0.32026
+  Cast frame  6: crystal lift +0.038, forward +0.072 m, grip lift +0.040, fist off the staff 0.00000, lowest -0.0000, furthest vertex from rest 0.12179
+  Cast frame  8: crystal lift +0.000, forward +0.000 m, grip lift +0.000, fist off the staff 0.00000, lowest -0.0000, furthest vertex from rest 0.01252
+  Cast frame 10: crystal lift +0.000, forward +0.000 m, grip lift +0.000, fist off the staff 0.00000, lowest -0.0000, furthest vertex from rest 0.00000
+Bones: 9 ['Root', 'Pelvis_Cloak', 'Head', 'Hat_Mid', 'Hat_Tip', 'Arm_R', 'Staff', 'Foot_L', 'Foot_R']
+wizard.glb: 244756 bytes, images ['wizard_cloak', 'bark', 'crystal_facet'] samplers [{'magFilter': 9728, 'minFilter': 9984}] joints 9
+  Cast: 18 channels, interpolation ['STEP'] keys [6] seconds 0 to 0.4166666666666667
+  Idle: 18 channels, interpolation ['STEP'] keys [9] seconds 0 to 0.6666666666666666
+  Walk: 18 channels, interpolation ['STEP'] keys [9] seconds 0 to 0.6666666666666666
+Rendered back
+Rendered front
+Rendered walk
+Rendered cast
+DONE

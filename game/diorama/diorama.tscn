@@ -1,0 +1,94 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://diorama/scripts/diorama_main.gd" id="1_main"]
+[ext_resource type="Shader" path="res://diorama/shaders/starfield_backdrop.gdshader" id="2_stars"]
+
+[sub_resource type="ShaderMaterial" id="sky_paint"]
+shader = ExtResource("2_stars")
+shader_parameter/reveal = 0.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_paint")
+radiance_size = 0
+
+[sub_resource type="Environment" id="night"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.164706, 0.105882, 0.329412, 1)
+ambient_light_energy = 2.0
+reflected_light_source = 1
+tonemap_mode = 3
+tonemap_white = 4.0
+glow_enabled = true
+glow_intensity = 0.45
+glow_strength = 0.9
+glow_bloom = 0.02
+glow_blend_mode = 0
+glow_hdr_threshold = 0.95
+
+[node name="Diorama" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_main")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0352941, 0.0196078, 0.0941176, 1)
+
+[node name="View" type="SubViewportContainer" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_right = 480.0
+offset_bottom = 270.0
+mouse_filter = 2
+
+[node name="World" type="SubViewport" parent="View"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 0
+use_debanding = false
+scaling_3d_mode = 0
+scaling_3d_scale = 1.0
+canvas_item_default_texture_filter = 0
+positional_shadow_atlas_size = 2048
+size = Vector2i(480, 270)
+render_target_update_mode = 4
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="View/World"]
+environment = SubResource("night")
+
+[node name="Moon" type="DirectionalLight3D" parent="View/World"]
+rotation = Vector3(-0.872665, -1.0472, 0)
+light_color = Color(0.8, 0.82, 1, 1)
+light_energy = 1.5
+light_specular = 0.0
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.0
+shadow_blur = 0.3
+directional_shadow_mode = 0
+directional_shadow_fade_start = 1.0
+directional_shadow_max_distance = 72.0
+sky_mode = 1
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Legend" type="Label" parent="Hud"]
+offset_left = 14.0
+offset_top = 10.0
+theme_override_colors/font_color = Color(0.788235, 0.823529, 1, 1)
+theme_override_colors/font_outline_color = Color(0.0196078, 0.0156863, 0.0588235, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14

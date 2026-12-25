@@ -1,0 +1,22 @@
+=== Contender E (Gemini Neon High) — Blender 4.5.18 LTS Wizard Spike ===
+Blender version: 4.5.18 LTS
+Authored action 'Walk': 9 stepped keyframes (0..16), 567 CONSTANT keyframe points
+Authored action 'Idle': 9 stepped keyframes (0..16), 567 CONSTANT keyframe points
+--- Measurements ---
+Wizard body height: 1.3023 m (min_z=-0.0000, body_max_z=1.3023)
+Staff height:       1.3720 m (staff_min_z=0.0020, staff_max_z=1.3740)
+Triangles:          2894
+Vertices:           1491
+Materials:          9
+Bones:              9 (Root, Pelvis_Cloak, Head, Hat_Mid, Hat_Tip, Arm_R, Staff, Foot_L, Foot_R)
+Walk head travel:   14.06 cm (forward/back)
+Idle head travel:   0.28 cm
+Floor contact minZ: rest=-0.0000 m, walk=-0.0000 m, idle=-0.0000 m
+Enforced glTF 2.0 STEP on-twos interpolation on 54 samplers (9 keyframes, 0..16 @ 24fps)
+Exported GLB: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon_high\wizard.glb (180396 bytes)
+GLB size bytes:     180396
+Rendered: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon_high\view_back_iso.png
+Rendered: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon_high\view_front_iso.png
+Rendered: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon_high\view_side.png
+Rendered: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon_high\view_walk.png
+=== BUILD SUCCEEDED ===

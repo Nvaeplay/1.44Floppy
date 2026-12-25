@@ -1,0 +1,25 @@
+[08:09:18] Starting Contender C (Gemini Helium High) build on Blender 4.5.18 LTS
+[08:09:18] Cloak tex 256x128: moon U=[0.367, 0.633] (center=0.500), V=[0.227, 0.664] (center=0.445)
+[08:09:18] Cloak tex gold hem V=[0.055, 0.062]
+[08:09:18] Joined Wizard_Mesh: 1480 verts, unweighted=0
+[08:09:18] Action 'Walk': 8 stepped poses (+loop f16), 567 CONSTANT keyframes
+[08:09:18] Action 'Idle': 8 stepped poses (+loop f16), 567 CONSTANT keyframes
+[08:09:18] --- MEASUREMENTS ---
+[08:09:18] Triangles: 2676
+[08:09:18] Materials: 9 -> ['Mat_Cloak', 'Mat_Gold_Trim', 'Mat_Hat_Violet', 'Mat_Hand', 'Mat_Boots', 'Mat_Shadow_Face', 'Mat_Eyes', 'Mat_Bark', 'Mat_Crystal']
+[08:09:18] Bones: 9 -> ['Root', 'Pelvis_Cloak', 'Head', 'Hat_Mid', 'Hat_Tip', 'Arm_R', 'Staff', 'Foot_L', 'Foot_R']
+[08:09:18] Wizard body height: 1.293 m (Z=-0.000..1.293)
+[08:09:18] Overall height (incl staff): 1.382 m (rest min Z=-0.0000)
+[08:09:18] Staff height: 1.359 m (Z=0.0229..1.3817)
+[08:09:18] Walk head travel (Y forward/back): top=14.10 cm, center=11.55 cm
+[08:09:18] Walk floor-contact min Z: overall=-0.0000 m, staff=0.0161 m
+[08:09:18] Idle floor-contact min Z: -0.0000 m
+[08:09:18] glTF anim props available: ['export_anim_scene_split_object', 'export_anim_single_armature', 'export_anim_slide_to_zero', 'export_animation_mode', 'export_animations', 'export_bake_animation', 'export_convert_animation_pointer', 'export_extra_animations', 'export_force_sampling', 'export_merge_animation', 'export_morph_animation', 'export_nla_strips', 'export_nla_strips_merged_animation_name', 'export_optimize_animation_keep_anim_armature', 'export_optimize_animation_keep_anim_object', 'export_optimize_animation_size', 'export_pointer_animation', 'export_sampling_interpolation_fallback']
+[08:09:19] Exported GLB: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\helium\wizard.glb (177480 bytes)
+[08:09:19] glTF exported anim interpolations: {'Idle': {'STEP': 18}, 'Walk': {'STEP': 18}}
+[08:09:19] Rendering view_back_34.png (action=Rest, frame=0)...
+[08:09:19] Rendering view_front_34.png (action=Rest, frame=0)...
+[08:09:20] Rendering view_side.png (action=Rest, frame=0)...
+[08:09:21] Rendering view_walk_thrust.png (action=Walk, frame=4)...
+[08:09:22] Saved blend file: K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\helium\wizard.blend
+[08:09:22] BUILD COMPLETE SUCCESS

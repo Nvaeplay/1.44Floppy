@@ -1,0 +1,64 @@
+Root-Goblin | Blender 4.5.18 LTS
+goblin_albedo.png 512 x 512 RGB 277620 bytes
+goblin_orm.png 512 x 512 RGB 160957 bytes
+goblin_normal.png 512 x 512 RGB 281074 bytes
+goblin_emissive.png 512 x 512 RGB 19767 bytes
+GoblinBody 6970 triangles, 3765 vertices before UV/normal splits
+GoblinGlow 172 triangles, 90 vertices before UV/normal splits
+GoblinRelic 534 triangles, 293 vertices before UV/normal splits
+Total 7676 triangles
+GLB 2271428 bytes, 4 images [{'magFilter': 9729, 'minFilter': 9987}]
+13 named joints (the specified hierarchy enumerates 13, exceeding the stated 11-12).
+Idle 26 channels ['STEP'] 0.6666666666666666 s
+Rummage 26 channels ['STEP'] 0.6666666666666666 s
+ScurryFlee 26 channels ['STEP'] 0.5 s
+StumpCrouch 26 channels ['STEP'] 0.6666666666666666 s
+Rendered Idle 0 -31 Cycles CPU
+Rendered Idle 0 -146 Cycles CPU
+Rendered Rummage 6 39 Cycles CPU
+Rendered ScurryFlee 0 -54 Cycles CPU
+Rendered StumpCrouch 0 -44 Cycles CPU
+
+Checked all 104 glTF samplers. Keys every 2 frames from 0 through the matching endpoint at 24 fps.
+Visually reviewed the 1280 x 1280 sheet. Quadrant 3 contains two separate poses.
+Godot integration
+Place at scale 1 with Y up, +Z forward, origin at ground contact. Move the actor in code.
+Set GoblinGlow.cast_shadow to GeometryInstance3D.SHADOW_CASTING_SETTING_OFF.
+Set GoblinRelic.visible only for ScurryFlee. All its vertices follow Relic.
+Use Animation.LOOP_LINEAR for continuous playback and zero crossfade for hard pose changes.
+Rummage reaches its high point at 0.25 s. Synchronize lid motion in gameplay.
+Headless GLB validation only. No province runtime scripts or scenes changed.
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+  ok   GLTFDocument.append_from_file  OK
+  ok   Skeleton3D and AnimationPlayer  
+  ok   Three meshes  ["GoblinBody", "GoblinGlow", "GoblinRelic"]
+  ok   13 named bones and parents  []
+  ok   GoblinBody skin  
+  ok   GoblinBody 512x512 maps, linear mipmaps  3
+  ok   GoblinBody  6970 triangles, 0 unweighted or invalid, 0 stray influences
+  ok   GoblinGlow skin  
+  ok   GoblinGlow emission  
+  ok   GoblinGlow 512x512 maps, linear mipmaps  3
+  ok   GoblinGlow  172 triangles, 0 unweighted or invalid, 0 stray influences
+  ok   GoblinRelic skin  
+  ok   GoblinRelic emission  
+  ok   GoblinRelic 512x512 maps, linear mipmaps  3
+  ok   GoblinRelic  534 triangles, 0 unweighted or invalid, 0 stray influences
+  ok   Triangle budget  7676
+  ok   Four clips  ["Idle", "Rummage", "ScurryFlee", "StumpCrouch"]
+  ok   Idle  26/26 stepped tracks, 0.6667 s
+  ok   Idle loop  
+  ok   Idle bounds  min Y 0.00000, top 1.00945..1.06194 m
+  ok   StumpCrouch  26/26 stepped tracks, 0.6667 s
+  ok   StumpCrouch loop  
+  ok   StumpCrouch bounds  min Y -0.00000, top 0.66577..0.67393 m
+  ok   Rummage  26/26 stepped tracks, 0.6667 s
+  ok   Rummage loop  
+  ok   Rummage bounds  min Y -0.00000, top 0.66990..0.69985 m
+  ok   ScurryFlee  26/26 stepped tracks, 0.5000 s
+  ok   ScurryFlee loop  
+  ok   ScurryFlee bounds  min Y -0.00000, top 0.93286..0.97888 m
+  ok   All 12 direct transitions restore the destination pose  []
+RESULT: PASS

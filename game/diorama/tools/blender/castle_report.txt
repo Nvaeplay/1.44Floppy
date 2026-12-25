@@ -1,0 +1,20 @@
+Blender 4.5.18 LTS
+CastleBody: 6582 triangles {'Mat_CastleTrim': 4998, 'Mat_CastleBrick': 440, 'Mat_CastleSlate': 624, 'Mat_CastleSlateTrim': 520}
+  bounds in game axes: x -2.892..2.732 y -0.300..7.957 z -1.462..1.680
+  slivers under 1 mm2: 0
+CastleGlow: 804 triangles {'Mat_CastleGold': 374, 'Mat_CastleWindow': 305, 'Mat_CastleIron': 77, 'Mat_CastleDoorDark': 12, 'Mat_CastleDoorLit': 12, 'Mat_CastleDoorHot': 24}
+  bounds in game axes: x -2.753..2.593 y 0.000..8.523 z -1.323..1.490
+  slivers under 1 mm2: 4
+Triangles: 7386  by part: {'halls': 224, 'roofs': 776, 'dormer': 241, 'gate walls': 48, 'door': 173, 'arch': 334, 'gate ledge': 178, 'gate windows': 185, 'buttresses': 282, 'windows': 751, 'quoins': 192, 'great tower': 998, 'towers': 2488, 'turrets': 516}
+Door planks in game axes: x -1.031..-0.169 y 0.000..1.583 z 1.200..1.240  centre x -0.600
+Back faces seen from outside: 42 of 210036 rays {'Mat_CastleBrick': 4, 'Mat_CastleSlate': 31, 'Mat_CastleTrim': 7} at [(-1.28, 1.14, 0.76), (-0.98, 3.3, 1.37), (-0.79, 3.62, 1.33), (0.71, 2.23, 0.98), (1.75, 3.74, 0.32), (-2.42, 1.49, -0.42), (-0.2, 3.26, 1.33), (-0.12, 3.13, 1.36), (-1.03, 3.61, -0.81), (-1.05, 4.01, -0.53), (-1.29, 0.85, 0.75), (2.23, 0.28, 0.35), (-0.31, 3.47, 1.33), (1.48, 2.38, 0.93)]
+Brickwork reaches at most 0.170 m outside the layout's solids, at (-1.45, 0.21, 1.29)
+castle.glb: 565820 bytes, nodes ['CastleBody', 'CastleGlow'] images ['castle_brick', 'cliff_stone', 'castle_window'] samplers [{'magFilter': 9728, 'minFilter': 9984}]
+  slate base colour factor: [0.5, 0.5600000023841858, 1, 1]
+  CastleBody: 4 surfaces, 13910 exported vertices, ['Mat_CastleBrick', 'Mat_CastleTrim', 'Mat_CastleSlate', 'Mat_CastleSlateTrim']
+  CastleGlow: 6 surfaces, 1586 exported vertices, ['Mat_CastleIron', 'Mat_CastleGold', 'Mat_CastleWindow', 'Mat_CastleDoorDark', 'Mat_CastleDoorLit', 'Mat_CastleDoorHot']
+Rendered front
+Rendered back
+Rendered side
+Rendered gate
+DONE

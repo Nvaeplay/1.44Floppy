@@ -1,0 +1,82 @@
+Blender 4.5.18 LTS
+[   0.3 s] sculpted 73 pieces
+  skull: 0 faces shaded from behind, faces turned against the sculpt {'Skull': 8, 'TeethUpper': 1, 'TeethLower': 3}
+[   4.3 s] skull packed CONCAVE/ADD: 68.7% filled, 0.00% overlapping
+[   4.4 s] skull packed AABB/ADD: 51.5% filled, 0.00% overlapping
+[   4.4 s] meshed skull: 1614 triangles
+[  21.3 s] skull: 737777 texels painted
+  skull: 70.4% of the atlas covered
+[  23.3 s] painted skull: ['skel_skull_color.png', 'skel_skull_orm.png', 'skel_skull_normal.png', 'skel_skull_emissive.png']
+  torso: 1 faces shaded from behind, faces turned against the sculpt {'Vertebra1': 1, 'Vertebra4': 2, 'Rib2R': 1, 'Rib3L': 2, 'Rib3R': 3, 'ShoulderR': 1, 'Pelvis': 12}
+[  28.2 s] torso packed CONCAVE/ADD: 48.8% filled, 0.06% overlapping
+[  28.3 s] torso packed AABB/ADD: 40.1% filled, 0.08% overlapping
+[  28.3 s] meshed torso: 2157 triangles
+[  49.1 s] torso: 548266 texels painted
+  torso: 52.3% of the atlas covered
+[  50.4 s] painted torso: ['skel_torso_color.png', 'skel_torso_orm.png', 'skel_torso_normal.png']
+  limbs: 1 faces shaded from behind, faces turned against the sculpt {'FootL': 12, 'ForearmL': 5, 'HandL': 12, 'FemurR': 1, 'FootR': 10, 'ForearmR': 3, 'HandR': 14}
+[  54.2 s] limbs packed CONCAVE/ADD: 51.9% filled, 0.03% overlapping
+[  54.4 s] limbs packed AABB/ADD: 42.0% filled, 0.03% overlapping
+[  54.4 s] meshed limbs: 2152 triangles
+[  68.3 s] limbs: 577661 texels painted
+  limbs: 55.1% of the atlas covered
+[  69.8 s] painted limbs: ['skel_limbs_color.png', 'skel_limbs_orm.png', 'skel_limbs_normal.png']
+  gear: 0 faces shaded from behind, faces turned against the sculpt {'Pommel': 2, 'Belt': 36, 'TorchShaft': 8, 'Brazier': 1}
+[  73.4 s] gear packed CONCAVE/ADD: 54.6% filled, 0.00% overlapping
+[  73.5 s] gear packed AABB/ADD: 44.2% filled, 0.00% overlapping
+[  73.5 s] meshed gear: 1649 triangles
+[  80.3 s] gear: 600733 texels painted
+  gear: 57.3% of the atlas covered
+[  81.8 s] painted gear: ['skel_gear_color.png', 'skel_gear_orm.png', 'skel_gear_normal.png']
+  flame: 0 faces shaded from behind, faces turned against the sculpt {}
+[  83.7 s] flame packed CONCAVE/ADD: 53.1% filled, 0.00% overlapping
+[  83.7 s] flame packed AABB/ADD: 41.8% filled, 0.00% overlapping
+[  83.7 s] meshed flame: 384 triangles
+[  86.0 s] flame: 567790 texels painted
+  flame: 54.1% of the atlas covered
+[  87.5 s] painted flame: ['skel_flame_color.png', 'skel_flame_emissive.png']
+Triangles by part: {'Skull': 900, 'TeethUpper': 200, 'Jaw': 280, 'TeethLower': 170, 'Eye': 64, 'Vertebra': 588, 'Rib': 718, 'Sternum': 90, 'Collar': 108, 'Shoulder': 198, 'Pelvis': 455, 'Femur': 280, 'Patella': 32, 'Tibia': 340, 'Foot': 480, 'Humerus': 220, 'Forearm': 240, 'Hand': 560, 'TorchShaft': 160, 'Brazier': 340, 'FlameCore': 70, 'FlameMid': 144, 'FlameOuter': 150, 'Spark': 20, 'Blade': 257, 'Guard': 160, 'Pommel': 60, 'Grip': 60, 'Belt': 160, 'Loincloth': 164, 'Tail': 96, 'ShoulderScrap': 192}
+Action Idle: 16 frames, 9 keyed poses, 70 curves, all CONSTANT
+Action Walk: 16 frames, 9 keyed poses, 70 curves, all CONSTANT
+Action Attack: 12 frames, 8 keyed poses, 70 curves, all CONSTANT
+Action Collapse: 10 frames, 6 keyed poses, 70 curves, all CONSTANT
+SkeletonBody: 7572 triangles, 3799 vertices, 0 not fully weighted, materials ['Mat_SkelSkull', 'Mat_SkelTorso', 'Mat_SkelLimbs', 'Mat_SkelGear']
+SkeletonGlow: 384 triangles, 214 vertices, 0 not fully weighted, materials ['Mat_SkelFlame']
+TOTAL TRIANGLES: 7956
+Standing height 1.553 m, skull and jaw 0.367 m (24%)
+  Idle: min_y +0.0000, max_y 1.6441, final frame min_y +0.0000 max_y 1.6350
+  Walk: min_y -0.0000, max_y 1.6544, final frame min_y -0.0000 max_y 1.5893
+  Attack: min_y +0.0000, max_y 1.6973, final frame min_y +0.0000 max_y 1.6350
+  Collapse: min_y -0.0000, max_y 1.6350, final frame min_y -0.0000 max_y 0.3995
+Flame centre at rest, model space, Godot Y-up: (0.4670, 1.4791, 0.1462)
+Torch bone head (left wrist), Godot Y-up: (0.4026, 1.0340, 0.0793)
+  offset from the bone head in model axes, Godot Y-up: (0.0644, 0.4451, 0.0669)
+  TORCH FLAME CENTRE in the Torch bone's local space: (0.0134, 0.4540, 0.0207)
+  flame_world = skeleton.global_transform * skeleton.get_bone_global_pose(Torch) * local
+Bones: 10 ['Root', 'Pelvis', 'Spine', 'Skull', 'Arm_L', 'Torch', 'Arm_R', 'Sword', 'Leg_L', 'Leg_R']
+skeleton_stylized.glb: 6395404 bytes, 15 images, samplers [{'magFilter': 9729, 'minFilter': 9987}], joints [10]
+  Attack: 20 channels, ['STEP'], 0.5000 s
+  Collapse: 20 channels, ['STEP'], 0.4167 s
+  Idle: 20 channels, ['STEP'], 0.6667 s
+  Walk: 20 channels, ['STEP'], 0.6667 s
+  skel_flame_color.png: 512x512, 133690 bytes
+  skel_flame_emissive.png: 512x512, 206169 bytes
+  skel_gear_color.png: 512x512, 414184 bytes
+  skel_gear_normal.png: 512x512, 555744 bytes
+  skel_gear_orm.png: 512x512, 343361 bytes
+  skel_limbs_color.png: 512x512, 423937 bytes
+  skel_limbs_normal.png: 512x512, 496704 bytes
+  skel_limbs_orm.png: 512x512, 352521 bytes
+  skel_skull_color.png: 512x512, 360547 bytes
+  skel_skull_emissive.png: 512x512, 14856 bytes
+  skel_skull_normal.png: 512x512, 476179 bytes
+  skel_skull_orm.png: 512x512, 296105 bytes
+  skel_torso_color.png: 512x512, 496848 bytes
+  skel_torso_normal.png: 512x512, 568892 bytes
+  skel_torso_orm.png: 512x512, 428352 bytes
+[  88.0 s] exported
+[  89.3 s] rendered back
+[  90.8 s] rendered front
+[  92.5 s] rendered close
+[  93.8 s] rendered attack
+[  93.8 s] DONE

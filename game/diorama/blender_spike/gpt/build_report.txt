@@ -1,0 +1,17 @@
+4.5.18 LTS
+Blender mesh: 3468 triangles; 9 bones
+Walk 56 curves, constant keys
+Idle 56 curves, constant keys
+Walk ground contact (m) 0.0 0.0 staff base (m) 0.00382 0.12595
+Height 1.3131 m; staff 1.3770 m
+Idle ground contact (m) 0.0 0.0 staff base (m) 0.00176 0.0062
+Export Idle 27 channels, interpolation {'STEP'}
+Export Walk 27 channels, interpolation {'STEP'}
+GLB 3468 triangles, 9 joints, 14 materials, 3 embedded images, samplers [{'magFilter': 9728, 'minFilter': 9984}]
+wizard.glb 270744 bytes, all channels STEP
+Cycles CPU 32 spp: back Idle 1
+Cycles CPU 32 spp: front Idle 1
+Cycles CPU 32 spp: profile Idle 1
+Cycles CPU 32 spp: thrust Walk 15
+ 
+Complete

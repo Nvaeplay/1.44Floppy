@@ -1,0 +1,33 @@
+Blender 4.5.18 LTS | West Bank | Cycles CPU
+fern_clump: 596 tris [596] | 61268 bytes
+bog_reeds: 642 tris [642] | 66144 bytes
+shroom_cluster: 694 tris [440, 254] | 71600 bytes
+gnarled_root: 836 tris [836] | 84072 bytes
+ruin_wall: 1128 tris [1128] | 94676 bytes
+outpost_shack: 2244 tris [2188, 56] | 184924 bytes
+timber_fence: 516 tris [516] | 45048 bytes
+roadside_shrine: 1006 tris [962, 44] | 91656 bytes
+loot_chest: 1106 tris [1004, 102] | 89584 bytes
+rendered _west_fern_clump
+rendered _west_bog_reeds
+rendered _west_shroom_cluster
+rendered _west_gnarled_root
+rendered _west_ruin_wall
+rendered _west_outpost_shack
+rendered _west_timber_fence
+rendered _west_roadside_shrine
+rendered _west_loot_chest
+Completed nine exports and preview panels.
+Godot 4.7.2-stable (official) | direct GLTF + ProvinceMaterials.load_glb_with_materials
+Checks: texture-free, exact nodes and shared PM materials, reveal, shadows, triangle budgets,
+centred bounds (0.5 mm tolerance), UV density, unit normals, closed shells and positive signed volumes.
+PASS fern_clump.glb | 596 tris | (-0.7, -0.08, -0.645) to (0.7, 0.68, 0.645) m | FernClump [PM_JungleFoliage]
+PASS bog_reeds.glb | 642 tris | (-0.625, -0.15, -0.58) to (0.625, 1.4, 0.58) m | BogReeds [PM_BogFoliage, PM_DarkWood]
+PASS shroom_cluster.glb | 694 tris | (-0.425, -0.08, -0.352) to (0.425, 0.6, 0.352) m | ShroomBody [PM_AmethystStone, PM_DarkWood], ShroomGlow [PM_Crystal]
+PASS gnarled_root.glb | 836 tris | (-1.4, -0.2, -0.65) to (1.4, 0.8, 0.65) m | GnarledRoot [PM_BogFoliage, PM_DarkWood]
+PASS ruin_wall.glb | 1128 tris | (-2.0, -0.35, -0.55) to (2.0, 2.7, 0.55) m | RuinWall [PM_AmethystStone, PM_BogFoliage, PM_TrimStone]
+PASS outpost_shack.glb | 2244 tris | (-2.3, -0.5, -1.9) to (2.3, 4.8, 1.9) m | ShackBody [PM_AmethystStone, PM_DarkWood, PM_Iron, PM_PlankWood, PM_SlateRoof], ShackGlow [PM_AmberGlow]
+PASS timber_fence.glb | 516 tris | (-1.6, -0.25, -0.275) to (1.6, 1.18, 0.275) m | TimberFence [PM_DarkWood, PM_Iron, PM_PlankWood]
+PASS roadside_shrine.glb | 1006 tris | (-0.675, -0.35, -0.675) to (0.675, 2.65, 0.675) m | ShrineBody [PM_AmethystStone, PM_Iron, PM_SlateRoof, PM_TrimStone], ShrineGlow [PM_AmberGlow]
+PASS loot_chest.glb | 1106 tris | (-0.525, -0.05, -0.36) to (0.525, 0.76, 0.36) m | ChestBody [PM_BogFoliage, PM_DarkWood, PM_Gold, PM_Iron], ChestGlow [PM_AmberGlow, PM_Crystal]
+RESULT: ALL CHECKS PASSED

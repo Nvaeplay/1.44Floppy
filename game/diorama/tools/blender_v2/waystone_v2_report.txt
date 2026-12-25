@@ -1,0 +1,60 @@
+Blender 4.5.18 LTS
+
+== textures (512x512) ==
+painted waystone_stone.png 374233
+painted waystone_stone_orm.png 119385
+painted waystone_stone_normal.png 317339
+painted waystone_carved.png 441652
+painted waystone_carved_orm.png 106205
+painted waystone_carved_normal.png 303492
+painted waystone_dais.png 426015
+painted waystone_dais_orm.png 139709
+painted waystone_dais_normal.png 363460
+painted waystone_overgrowth.png 390425
+painted waystone_overgrowth_orm.png 73746
+painted waystone_overgrowth_normal.png 199016
+painted waystone_iron.png 347222
+painted waystone_iron_orm.png 142755
+painted waystone_circuit.png 342013
+painted waystone_circuit_emission.png 87123
+painted waystone_halo.png 303877
+painted waystone_halo_emission.png 47995
+painted waystone_portal_emission.png 342484
+painted waystone_portal.png 278658
+painted waystone_ember_emission.png 344176
+
+== waystone_gateway.glb ==
+  dais: 1065 body + 72 glow triangles
+  pillar: 604 body + 0 glow triangles
+  voussoirs: 712 body + 0 glow triangles
+  open edges: 6 on Mat_WaystoneEmber near (-1.70, 0.70, 1.62)
+  open edges: 6 on Mat_WaystoneEmber near (-1.65, 0.70, 1.66)
+  open edges: 6 on Mat_WaystoneEmber near (-1.79, 0.70, 1.67)
+  brazier: 655 body + 264 glow triangles
+  pillar: 604 body + 0 glow triangles
+  voussoirs: 722 body + 0 glow triangles
+  open edges: 6 on Mat_WaystoneEmber near (1.82, 0.70, 1.62)
+  open edges: 6 on Mat_WaystoneEmber near (1.87, 0.70, 1.66)
+  open edges: 6 on Mat_WaystoneEmber near (1.73, 0.70, 1.67)
+  brazier: 655 body + 264 glow triangles
+  keystone: 400 body + 20 glow triangles
+  shards: 604 body + 40 glow triangles
+  moss and roots: 1076 body + 0 glow triangles
+  traces: 0 body + 64 glow triangles
+  veil: 0 body + 230 glow triangles
+  halos: 0 body + 372 glow triangles
+rays that met a back face: 20 of 20868  [('Mat_WaystoneOvergrowth', (1.08, 3.29, 0.4)), ('Mat_WaystoneOvergrowth', (0.98, 3.3, 0.36)), ('Mat_WaystoneOvergrowth', (1.05, 3.34, 0.38)), ('Mat_WaystoneOvergrowth', (1.1, 3.36, 0.2)), ('Mat_WaystoneOvergrowth', (1.19, 3.26, 0.33)), ('Mat_WaystoneOvergrowth', (1.21, 3.25, 0.2)), ('Mat_WaystoneCircuit', (0.52, 3.36, -0.18)), ('Mat_WaystoneOvergrowth', (1.13, 3.34, 0.21)), ('Mat_WaystoneIron', (1.72, 0.55, 1.56)), ('Mat_WaystoneOvergrowth', (-1.86, 0.18, -0.1)), ('Mat_WaystoneOvergrowth', (1.11, 3.35, 0.21)), ('Mat_WaystoneOvergrowth', (1.01, 3.33, 0.39)), ('Mat_WaystoneOvergrowth', (1.64, 1.94, 0.45)), ('Mat_WaystoneOvergrowth', (-1.6, 1.86, 0.42))]
+triangles with a normal that opposes their winding: 0
+triangles: 7097 body + 1326 glow = 8423
+x: -2.1826 .. +2.2072  (4.3898 m)
+y: -0.2500 .. +4.5000  (4.7500 m)
+z: -2.1760 .. +2.1788  (4.3548 m)
+exported waystone_gateway.glb: 6038036 bytes
+
+== previews ==
+rendered 1
+rendered 2
+rendered 3
+rendered 4
+
+DONE

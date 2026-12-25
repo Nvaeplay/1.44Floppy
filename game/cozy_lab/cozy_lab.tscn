@@ -1,0 +1,71 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://cozy_lab/scripts/cozy_main.gd" id="1_main"]
+[ext_resource type="Shader" path="res://diorama/shaders/starfield_backdrop.gdshader" id="2_stars"]
+
+[sub_resource type="ShaderMaterial" id="sky_paint"]
+shader = ExtResource("2_stars")
+shader_parameter/reveal = 0.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_paint")
+radiance_size = 0
+
+[sub_resource type="Environment" id="night"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.12549, 0.0823529, 0.25098, 1)
+ambient_light_energy = 0.58
+reflected_light_source = 1
+tonemap_mode = 3
+glow_enabled = true
+glow_intensity = 0.5
+glow_bloom = 0.15
+glow_hdr_threshold = 0.97
+fog_enabled = true
+fog_mode = 0
+fog_light_color = Color(0.0705882, 0.0392157, 0.168627, 1)
+fog_density = 0.0032
+fog_sky_affect = 0.35
+
+[node name="CozyMain" type="Node"]
+script = ExtResource("1_main")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.0352941, 0.0196078, 0.0941176, 1)
+
+[node name="WorldView" type="SubViewportContainer" parent="."]
+offset_right = 960.0
+offset_bottom = 540.0
+mouse_filter = 2
+
+[node name="WorldViewport" type="SubViewport" parent="WorldView"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 1
+use_debanding = false
+positional_shadow_atlas_size = 2048
+size = Vector2i(960, 540)
+render_target_update_mode = 4
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="WorldView/WorldViewport"]
+environment = SubResource("night")
+
+[node name="Moon" type="DirectionalLight3D" parent="WorldView/WorldViewport"]
+rotation = Vector3(-0.837758, -0.558505, 0)
+light_color = Color(0.784314, 0.831373, 1, 1)
+light_energy = 1.08
+light_specular = 0.0
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.0
+directional_shadow_mode = 1
+directional_shadow_max_distance = 110.0
+sky_mode = 1

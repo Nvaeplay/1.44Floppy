@@ -1,0 +1,83 @@
+Blender 4.5.18 LTS
+
+== tree_jungle_hero.glb ==
+  rays that met a back face: 0 of 20675  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 1578 TreeTrunk + 2572 TreeCanopy = 4150  (budget 2600..4200: ok)
+  all: x -5.203..+6.053, y -1.200..+13.278, z -5.284..+5.058
+  TreeTrunk: x -3.842..+4.433, y -1.200..+11.901, z -3.288..+3.814
+  TreeCanopy: x -5.203..+6.053, y +5.801..+13.278, z -5.284..+5.058
+  TreeTrunk: PM_DarkWood (0.30 repeats/m)
+  TreeCanopy: PM_JungleFoliage (0.29 repeats/m)
+  exported 244512 bytes
+
+== tree_jungle_med.glb ==
+  rays that met a back face: 0 of 17428  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 816 TreeTrunk + 1324 TreeCanopy = 2140  (budget 1400..2400: ok)
+  all: x -3.091..+3.381, y -0.900..+7.563, z -3.167..+2.946
+  TreeTrunk: x -1.791..+1.799, y -0.900..+6.614, z -1.686..+1.700
+  TreeCanopy: x -3.091..+3.381, y +3.699..+7.563, z -3.167..+2.946
+  TreeTrunk: PM_DarkWood (0.30 repeats/m)
+  TreeCanopy: PM_JungleFoliage (0.29 repeats/m)
+  exported 128824 bytes
+
+== tree_bog_cypress.glb ==
+  rays that met a back face: 0 of 16309  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 950 TreeTrunk + 1532 TreeCanopy = 2482  (budget 1400..2500: ok)
+  all: x -3.274..+2.375, y -1.400..+9.038, z -3.155..+2.841
+  TreeTrunk: x -2.129..+2.268, y -1.400..+8.511, z -2.320..+2.339
+  TreeCanopy: x -3.274..+2.375, y +3.600..+9.038, z -3.155..+2.841
+  TreeTrunk: PM_DarkWood (0.30 repeats/m)
+  TreeCanopy: PM_BogFoliage (0.32 repeats/m)
+  exported 143684 bytes
+
+== cliff_boulder.glb ==
+  rays that met a back face: 0 of 26881  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 550 BoulderBody = 550  (budget 500..1000: ok)
+  all: x -2.590..+2.769, y -0.900..+2.990, z -1.964..+2.157
+  BoulderBody: PM_AmethystStone (0.28 repeats/m)
+  exported 32316 bytes
+
+== crystal_node.glb ==
+  rays that met a back face: 0 of 25200  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 308 CrystalBase + 222 CrystalShards = 530  (budget 400..800: ok)
+  all: x -0.780..+0.797, y -0.400..+2.177, z -0.709..+0.804
+  CrystalBase: x -0.780..+0.657, y -0.400..+0.509, z -0.709..+0.804
+  CrystalShards: x -0.710..+0.797, y -0.280..+2.177, z -0.688..+0.744
+  CrystalBase: PM_AmethystStone (0.28 repeats/m)
+  CrystalShards: PM_Crystal (0.39 repeats/m)
+  exported 33760 bytes
+
+== camp_lantern.glb ==
+  rays that met a back face: 0 of 18411  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 524 LanternBody + 76 LanternGlow = 600  (budget 350..700: ok)
+  all: x -0.249..+0.885, y -0.503..+2.800, z -0.163..+0.193
+  LanternBody: x -0.249..+0.885, y -0.503..+2.800, z -0.163..+0.193
+  LanternGlow: x +0.564..+0.796, y +1.780..+2.108, z -0.101..+0.131
+  LanternBody: PM_DarkWood (0.30 repeats/m), PM_Iron (0.36 repeats/m)
+  LanternGlow: PM_AmberGlow (0.36 repeats/m)
+  exported 34424 bytes
+
+== camp_brazier.glb ==
+  rays that met a back face: 0 of 23425  []
+  triangles with a normal that opposes their winding: 0
+  triangles: 610 BrazierBody + 282 BrazierGlow = 892  (budget 450..900: ok)
+  all: x -0.475..+0.475, y -0.202..+1.200, z -0.479..+0.479
+  BrazierBody: x -0.475..+0.475, y -0.202..+0.863, z -0.479..+0.479
+  BrazierGlow: x -0.366..+0.363, y +0.640..+1.200, z -0.351..+0.370
+  BrazierBody: PM_Iron (0.36 repeats/m)
+  BrazierGlow: PM_AmberGlow (0.34 repeats/m)
+  exported 50848 bytes
+
+== previews ==
+rendered _nature_1
+rendered _nature_2
+rendered _nature_3
+rendered _nature_4
+
+DONE

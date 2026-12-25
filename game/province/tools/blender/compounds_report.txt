@@ -1,0 +1,77 @@
+Blender 4.5.18 LTS
+
+== collegium_hall.glb ==
+  CollegiumBody 3044 + CollegiumGlow 124 = 3168 triangles (budget 1800-3200)
+  x: -9.000 .. +9.000  (18.000 m)
+  y: -0.600 .. +12.500  (13.100 m)
+  z: -5.000 .. +5.000  (10.000 m)
+  CollegiumBody: PM_CastleBrick, PM_DarkWood, PM_Gold, PM_Iron, PM_PlankWood, PM_SlateRoof, PM_TrimStone
+  CollegiumGlow: PM_AmberGlow
+  rays that met a back face: 3 of 10561  {'PM_CastleBrick': (3, [(8.0, 7.2, 3.6), (-2.5, 6.5, 3.5), (2.5, 6.6, 3.7)])}
+  exported collegium_hall.glb: 224156 bytes
+
+== aqueduct_bay.glb ==
+  AqueductBayBody 1120 = 1120 triangles (budget 800-1600)
+  x: -5.000 .. +5.000  (10.000 m)
+  y: -1.000 .. +8.000  (9.000 m)
+  z: -1.600 .. +1.600  (3.200 m)
+  AqueductBayBody: PM_AmethystStone, PM_CastleBrick, PM_TrimStone
+  rays that met a back face: 4 of 10458  {'PM_TrimStone': (3, [(-2.9, 2.5, 1.5), (1.7, 5.0, -1.5), (5.0, 6.5, -1.5)]), 'PM_CastleBrick': (1, [(5.0, 7.0, 1.4)])}
+  exported aqueduct_bay.glb: 83092 bytes
+
+== aqueduct_cistern.glb ==
+  CisternBody 1772 = 1772 triangles (budget 900-1800)
+  x: -3.500 .. +3.500  (7.000 m)
+  y: -0.600 .. +1.800  (2.400 m)
+  z: -3.500 .. +3.500  (7.000 m)
+  CisternBody: PM_CastleBrick, PM_Iron, PM_TrimStone
+  rays that met a back face: 1 of 10577  {'PM_CastleBrick': (1, [(-3.2, 0.7, -0.0)])}
+  exported aqueduct_cistern.glb: 159396 bytes
+
+== stilt_hut.glb ==
+  HutBody 2486 + HutGlow 37 = 2523 triangles (budget 1500-2800)
+  x: -3.018 .. +3.174  (6.192 m)
+  y: -2.200 .. +7.420  (9.620 m)
+  z: -3.070 .. +3.016  (6.086 m)
+  HutBody: PM_AmethystStone, PM_BogFoliage, PM_CastleBrick, PM_DarkWood, PM_Gold, PM_Iron, PM_PlankWood, PM_SlateRoof, PM_TrimStone
+  HutGlow: PM_AmberGlow
+  rays that met a back face: 9 of 9206  {'PM_DarkWood': (3, [(0.1, 6.3, -0.1), (-1.7, 3.2, 2.7), (1.9, 4.2, 1.5)]), 'PM_PlankWood': (5, [(2.9, 3.5, 0.5), (2.9, 3.5, 0.8), (-2.7, 3.7, -1.8)]), 'PM_SlateRoof': (1, [(-2.5, 4.4, 0.8)])}
+  exported stilt_hut.glb: 196560 bytes
+
+== boardwalk_span.glb ==
+  BoardwalkBody 876 + BoardwalkGlow 8 = 884 triangles (budget 400-900)
+  x: -3.000 .. +3.000  (6.000 m)
+  y: -2.500 .. +1.666  (4.166 m)
+  z: -1.410 .. +1.477  (2.887 m)
+  BoardwalkBody: PM_BogFoliage, PM_DarkWood, PM_Iron, PM_PlankWood
+  BoardwalkGlow: PM_AmberGlow
+  rays that met a back face: 1 of 7988  {'PM_PlankWood': (1, [(-0.7, 0.5, 1.3)])}
+  exported boardwalk_span.glb: 70152 bytes
+
+== monolith_wreck.glb ==
+  MonolithBody 1965 + MonolithGlow 126 = 2091 triangles (budget 2000-3800)
+  x: -12.747 .. +12.688  (25.435 m)
+  y: -1.560 .. +10.499  (12.059 m)
+  z: -4.590 .. +5.043  (9.632 m)
+  MonolithBody: PM_ObsidianTech
+  MonolithGlow: PM_CircuitGlow
+  rays that met a back face: 0 of 6728  
+  exported monolith_wreck.glb: 182320 bytes
+
+== astral_spire.glb ==
+  SpireBody 2421 + SpireGlow 144 = 2565 triangles (budget 1400-2600)
+  x: -3.500 .. +3.500  (7.000 m)
+  y: -0.800 .. +22.000  (22.800 m)
+  z: -3.500 .. +3.500  (7.000 m)
+  SpireBody: PM_AmethystStone, PM_Gold, PM_Iron, PM_PlankWood, PM_TrimStone
+  SpireGlow: PM_AmberGlow, PM_Crystal
+  rays that met a back face: 2 of 7164  {'PM_Iron': (2, [(-1.6, 18.1, -1.7), (1.7, 18.1, -1.7)])}
+  exported astral_spire.glb: 185892 bytes
+
+== previews ==
+rendered _compounds_1
+rendered _compounds_2
+rendered _compounds_3
+rendered _compounds_4
+
+DONE
