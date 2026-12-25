@@ -2,8 +2,13 @@
 
 > **Purpose:** Single source of truth for model transitions, overnight `/goal` continuity, and quota-reset handoffs. Update this file at the end of every completed wave or model switch so no context is lost and no work is duplicated.
 
-- **Last Updated:** 2026-12-24 16:37 (local)
-- **Active Phase:** **Phase 3 — Cozy 4× Perspective, Art-Style & ASCII Lab COMPLETE & GPU-VERIFIED!** Live `cozy_lab.tscn` wired as main scene (`643` headless checks passing across 5 suites, `0` errors; live RTX 3070 Ti Vulkan `3×3` matrix verified at **`2.6–6.0 ms` / 170–380 FPS**, `0` engine errors!).
+- **Last Updated:** 2026-12-24 19:52 (local)
+- **Active Phase:** **Phase 4 — Magical Extraction Gameplay Loop COMPLETE & GPU-VERIFIED!** Full extraction loop integrated into `game/cozy_lab/cozy_lab.tscn` (`9/9` headless test suites + `--quit-after 30` verified on **NVMe `C:`** at `C:\Users\edbeltran\AppData\Local\Programs\1.44Floppy\game` with `0` errors; live **RTX 3070 Ti `1920×1080` Vulkan** extraction showcase frames visually verified with `0` engine errors/warnings; `build/floppy.exe` untouched at `91,648` B / `5.24%`).
+- **Version Control & NVMe `C:` Deploy:**
+  - Public GitHub repo: `https://github.com/Nvaeplay/1.44Floppy`
+  - `main` baseline commit `5fa94c5` (tagged `v0.3-cozy-lab-baseline`)
+  - Active feature branch: `feat/phase4-extraction-loop` (Phase 4 Magical Extraction Loop + NVMe `C:` deploy script `scripts/deploy.ps1`)
+  - Runtime profile & optional `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo).
 - **Preserved Scenes (100% Untouched):**
   - `game/diorama/diorama.tscn` (original art-reference diorama)
   - `game/province/province.tscn` (640 m Bright Sands province + West Bank Beauty Slice)
@@ -22,7 +27,7 @@
 - **Win32 C Jam Build:** `build/floppy.exe` = `91,648` bytes (`5.24%` of `1,747,560` via `tools/size.ps1`)
 - **Artistic Reference Diorama (`game/diorama/`):** `165/165` headless checks passing (`verify_diorama.gd`, `0` engine errors/warnings, `86,793` tris, `15` point lights, 8 production `.glb`s in `game/diorama/assets/models/`)
 - **Blender Spike Archive:** All 5 folders intact under `game/diorama/blender_spike/` (`gpt`, `helium`, `neon`, `neon_high`, `opus`)
-- **Git Status:** No Git repo initialized yet (deferred until user reviews the base build and approves publishing public)
+- **Git Status:** Initialized & pushed publicly to `https://github.com/Nvaeplay/1.44Floppy` (`main` at `5fa94c5` / tag `v0.3-cozy-lab-baseline`; Phase 4 committed & pushed on `feat/phase4-extraction-loop`).
 
 ---
 
@@ -63,8 +68,16 @@
   - **Hooded Root-Goblin Scavenger AI (`province_goblins.gd` + `verify_goblins.gd`, `gpt-6.3-astra` High):** Independently verified `ALL OK` (`0.066 ms/tick`, `0` errors): 6 West Bank goblins paired with chests (`StumpCrouch` ↔ `Rummage` → `ScurryFlee` clutching glowing relic + 3-mote glint trail, bolt hit + burrow respawn).
   - **West Bank Cozy-Pocket Dressing, Twilight Shader & A/B GPU Proof (`province_world.gd`, `province_terrain.gdshader`, `province_camera.gd`, `province_main.gd`):** Added 7 outpost shacks, 9 roadside shrines, 18 ruin walls, 23 fences, 6 chests, 280 ferns, 160 reeds, 120 glowing mushroom clusters, 80 gnarled roots (`1,342` lush / `1,022` clean instances), darkened mossy 4–6 m twilight lanes, `F3` canopy clearance, and contextual `13.8 m` cozy diorama framing inside West Bank pockets (`18.0 m` on bridges/vistas). Locked A/B winner **`cozy_lush`** after RTX 3070 Ti `1920×1080` Vulkan comparison (`6.9–7.0 ms` median, `0` errors across all 6 test suites + `--quit-after 30`; `floppy.exe` untouched at `91,648` B).
 
+## Completed Phase 4 Deliverables (Magical Extraction Loop — `game/cozy_lab/`)
+- **Inventory & Economy (`cozy_economy.gd`, `cozy_inventory.gd`, `verify_cozy_economy.gd`):** 5-tier rarity catalog, 5-tier crystal ecosystem (`Miststone`, `Verdant Shard`, `Aetherite`, `Voidglass`, `Astral Heart`), 20+ lore-grounded items & consumables, 4 medieval satchel tiers (`10 slots / 16.0 kg` starter), stacking/weight/slot enforcement, persistent JSON `ExpeditionLedger` saved to `%LOCALAPPDATA%\1.44Floppy\expedition_profile.json` (`155 checks, ALL OK` on NVMe `C:`).
+- **Gameplay — Vitals, Magic, Crystals & Loot (`cozy_vitals.gd`, `cozy_crystals.gd`, `cozy_loot.gd`, `verify_cozy_gameplay.gd`):** Sprint stamina drain/regen/exhaustion lockout, `100` Mana pool (`Arcane Bolt` `12 MP`, `Aether Surge` `24 MP` / `2 dmg`, `Arcane Aegis` shield `20 MP` / `3.0 s`), zero-mana Hold-`F` crystal siphoning with beam/fractures/shatter/collectible fragments across 12 regional nodes (all 5 tiers + expedition seed), 4 animated loot chests (`18° → 85°` lid open + overflow drops), and `5.0 s` Waystone Extraction channel with threat warning (`301 checks, ALL OK` on NVMe `C:`).
+- **Centralized Spatial Audio & ElevenLabs Tooling (`cozy_audio.gd`, `audio_manifest.json`, `generate_elevenlabs_sfx.py`, `verify_cozy_audio.gd`):** 5-bus mixer (`Master`/`Ambience`/`SFX`/`Music`/`UI`), 51 cues / 65 variations with 3D spatial audio enabled on `WorldViewport`, procedural fallback synth (`~76 ms` bake, `~0.018 ms/tick`), and secure ElevenLabs batch CLI (`--dry-run` verified, reads ONLY `ELEVENLABS_API_KEY` from env or `%LOCALAPPDATA%\1.44Floppy\.env`; `ALL OK` on NVMe `C:`).
+- **HUD & `Tab` Satchel Overlay (`cozy_hud.gd`, `cozy_inventory_ui.gd`, `verify_cozy_ui.gd`):** Health/Stamina/Mana bars, Exhausted & Low-Mana indicators, Active Spell & Aegis badges, Satchel badge, `[Hold F]` contextual prompts + threat tag, 4-stack rarity toasts, Extraction Summary modal, and `Tab` fantasy Satchel Inventory + inspector + Use/Drop/Sort/Sell Stash + 5-bus audio sliders (`192 + 206 checks, ALL OK` on NVMe `C:`).
+- **Lead Integration & Vulkan Showcase (`cozy_main.gd`, `cozy_regions.gd`, `cozy_creatures.gd`, `verify_cozy_lab.gd`, `capture_extraction_showcase.gd`):** Full extraction loop wired with conflict-free controls (`Tab` Inventory, `B`/`~` Reveal, `F` Hold Siphon/Loot/Extract, `4`/Scroll Spell, `5`/Ctrl Aegis), `200 checks ALL OK` on NVMe `C:`, and 3 live RTX 3070 Ti `1920×1080` Vulkan showcase PNGs inspected (`0` engine errors).
+- **Docs & NVMe `C:` Deploy:** `docs/EXTRACTION_PHASE_CHECKLIST.md`, `docs/MAGIC_SYSTEM_DEBRIEF.md`, `docs/ELEVENLABS_AUDIO_SETUP.md`, `docs/WORLD_ARCHITECTURE_PRINCIPLES.md`, and `scripts/deploy.ps1`.
+
 ## In-Flight Background Tasks
-- None. `game/cozy_lab/cozy_lab.tscn` is complete, verified headlessly and on Vulkan RTX 3070 Ti (`matrix_3x3.png`), and ready for user interactive playtesting. Audio licensing & ElevenLabs/local scratch decision awaiting user pick.
+- None. Phase 4 Magical Extraction Loop is complete, verified across all 9 test suites on NVMe `C:`, visually verified on RTX 3070 Ti Vulkan (`0` errors), and pushed to `feat/phase4-extraction-loop`. External blocker remaining: `ELEVENLABS_API_KEY` not yet configured by user (procedural audio fallbacks active until set).
 
 ---
 

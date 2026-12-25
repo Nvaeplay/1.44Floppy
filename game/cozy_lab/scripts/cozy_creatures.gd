@@ -1,9 +1,10 @@
 extends Node3D
 ## Who lives in the cozy pockets: two Skeleton Warriors on patrol and two Hooded
-## Root-Goblins at their chests. Skeletons chase, wind up and swing, but hurt no one; two
-## bolts bring one down for a while. Goblins grab their relic and run.
+## Root-Goblins at their chests. Skeletons chase, wind up and swing; two bolts bring one
+## down for a while. Goblins grab their relic and run.
 ##
-## Knows the world only through the callables given to setup(). Keep this node at the origin
+## Knows the world only through the callables given to setup(). What it does to the world
+## goes out through on_sound_fn and on_player_hit_fn, and both may be left empty. Keep this node at the origin
 ## and call step() once per tick. Flames, eyes and relics glow by themselves: there are no
 ## lights here.
 
@@ -26,6 +27,7 @@ const FLASH_TIME := 0.15
 const RECOIL := 0.16
 const STEP_UP := 0.45               ## a taller step than this is a wall or a drop
 const HIT_SLACK := 0.00002          ## for Vector3 rounding
+const SWING_DAMAGE := 18.0
 
 const EMERALD := Color("22b86b")
 const FLASH_ICE := Color("8cf0ff")
@@ -38,6 +40,8 @@ var guards: Array[Guard] = []
 var goblins: Array[Goblin] = []
 var creatures: Array[Creature] = [] ## all of the above
 var reveal := 0.0
+var on_sound_fn := Callable()       ## (event, kind, pos), as CozyAudio.play_creature_event() takes it
+var on_player_hit_fn := Callable()  ## (damage, from_pos), when a swing lands
 
 var _ground := Callable()
 var _walkable := Callable()
@@ -58,6 +62,8 @@ class Creature extends Node3D:
 	var clear_fn := Callable()          ## (creature, from, to) -> bool
 	var ground_fn := Callable()         ## (x, z) -> float
 	var open_fn := Callable()           ## (creature, spot) -> the nearest open spot
+	var say_fn := Callable()            ## (event, creature)
+	var strike_fn := Callable()         ## (creature)
 	var model: Node3D
 	var body: MeshInstance3D
 	var clips: AnimationPlayer
@@ -86,7 +92,7 @@ class Creature extends Node3D:
 		pass
 
 
-	func take_hit() -> void:
+	func take_hit(_damage := 1) -> void:
 		pass
 
 
@@ -157,6 +163,9 @@ class Guard extends Creature:
 	const TELEGRAPH_TIME := 0.30
 	const ATTACK_TIME := 0.5
 	const RECOVERY_TIME := 0.6
+	const STRIKE_AT := 0.2              ## into the swing, when the blade comes down
+	const STRIKE_REACH := 2.15
+	const STEP_LENGTH := 0.75
 	const DOWN_TIME := 8.0
 	const RISE_TIME := 0.4
 	const WINDUP_AT := 0.15             ## where in the Attack clip the blade is furthest back
@@ -180,6 +189,8 @@ class Guard extends Creature:
 	var _nearest := INF
 	var _bored := 0.0
 	var _speed := 0.0                   ## walked this tick
+	var _strode := 0.0                  ## since the last footfall
+	var _struck := false                ## this swing has come down
 	var _side := 1.0
 	var _clock := 0.0
 
@@ -232,8 +243,13 @@ class Guard extends Creature:
 					_turn(dt, way)
 					if state_time >= TELEGRAPH_TIME - 1e-4:
 						swings += 1
+						_struck = false
 						_enter(ATTACK)
 				ATTACK:
+					if not _struck and state_time >= STRIKE_AT - 1e-4:
+						_struck = true
+						if gap <= STRIKE_REACH:
+							strike_fn.call(self)
 					if state_time >= ATTACK_TIME + RECOVERY_TIME - 1e-4:
 						_enter(TELEGRAPH if gap <= REACH + 0.3 else CHASE)
 				COLLAPSED:
@@ -244,13 +260,24 @@ class Guard extends Creature:
 		_settle(dt)
 
 
-	func take_hit() -> void:
-		hp -= 1
+	func take_hit(damage := 1) -> void:
+		hp -= damage
 		_flinch()
+		say_fn.call("hit", self)
 		if hp <= 0:
 			_enter(COLLAPSED)
 		elif state == PATROL:
 			_enter(CHASE)
+
+
+	func _enter(next: int) -> void:
+		super(next)
+		if next == TELEGRAPH:
+			say_fn.call("telegraph", self)
+		elif next == ATTACK:
+			say_fn.call("attack", self)
+		elif next == COLLAPSED:
+			say_fn.call("collapse", self)
 
 
 	func _is_near_beat(spot: Vector2) -> bool:
@@ -295,6 +322,10 @@ class Guard extends Creature:
 			_speed = far / dt if dt > 0.0 else 0.0
 			_stand(next)
 			_turn(dt, turned)
+			_strode += far
+			if _strode >= STEP_LENGTH:
+				_strode = 0.0
+				say_fn.call("step", self)
 			return
 		_turn(dt, way)
 
@@ -415,7 +446,7 @@ class Goblin extends Creature:
 
 
 	## A bolt out of the blue sends it running. One on the run knocks the loot out of it.
-	func take_hit() -> void:
+	func take_hit(_damage := 1) -> void:
 		_flinch()
 		if state == STUMP_CROUCH or state == RUMMAGE:
 			_grab_and_run()
@@ -433,6 +464,7 @@ class Goblin extends Creature:
 			_duration = rng.randf_range(3.5, 5.5)
 		elif next == RUMMAGE:
 			_duration = rng.randf_range(2.2, 3.4)
+			say_fn.call("goblin_rummage", self)
 		super(next)
 
 
@@ -457,6 +489,7 @@ class Goblin extends Creature:
 		_distance = 0.0
 		_drops = 0
 		_side = 1.0
+		say_fn.call("goblin_scurry", self)
 		_enter(SCURRY_FLEE)
 
 
@@ -599,10 +632,10 @@ func set_active_regions(active_ids: Array) -> void:
 
 
 ## Whether a bolt here strikes a creature. The one it strikes takes the hit.
-func check_bolt_hit(world_pos: Vector3) -> bool:
+func check_bolt_hit(world_pos: Vector3, damage := 1) -> bool:
 	for creature in creatures:
 		if creature.is_touching(world_pos):
-			creature.take_hit()
+			creature.take_hit(damage)
 			return true
 	return false
 
@@ -748,7 +781,19 @@ func _take_model(creature: Creature, model: Node3D, body_name: String, glare: St
 	creature.ground_fn = _ground
 	creature.clear_fn = _is_clear
 	creature.open_fn = _find_open
+	creature.say_fn = _say
+	creature.strike_fn = _strike
 	creatures.append(creature)
+
+
+func _say(event: String, creature: Creature) -> void:
+	if on_sound_fn.is_valid():
+		on_sound_fn.call(event, "skeleton" if creature is Guard else "goblin", creature.position)
+
+
+func _strike(guard: Creature) -> void:
+	if on_player_hit_fn.is_valid():
+		on_player_hit_fn.call(SWING_DAMAGE, guard.position)
 
 
 ## A copy of a painted material that the reveal can reach.

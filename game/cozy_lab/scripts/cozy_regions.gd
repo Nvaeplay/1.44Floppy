@@ -208,6 +208,9 @@ const GROWTH := {
 	"waystone_cove": {"fern_clump": 12, "shroom_cluster": 9, "bog_reeds": 18},
 }
 
+## What CozyCrystals and CozyLoot draw for themselves once an expedition is on.
+const INTERACTIVE: Array[String] = ["crystal_cluster", "crystal_cluster_alt", "loot_chest"]
+
 const STONE := {
 	"cobble": ["cobble", Color(1.06, 1.02, 1.04), 0.0, true],
 	"riser": ["cliff_stone", Color(1.18, 1.12, 1.18), 0.0, true],
@@ -247,6 +250,7 @@ var _variants := {}                     ## "style path" -> Shader
 
 var _solids: Array[Solid] = []
 var _buckets := {}                      ## Vector2i -> Array of Solid
+var _interactive_statics: Array[GeometryInstance3D] = []
 var _lamps: Array[Lamp] = []
 var _slots: Array[Lamp] = []
 var _levels := PackedFloat32Array()
@@ -459,6 +463,13 @@ func set_reveal(amount: float) -> void:
 	var flies: Swarm = _swarms["fireflies"]
 	for fly in flies.members:
 		fly.paint(flies.buffer, fly.color.lerp(PHOSPHOR, Ambience.REVEAL_SHIFT * reveal))
+
+
+## Takes the still crystals and chests out of sight, for whoever puts live ones in their
+## place. What they block and the light they give stay.
+func hide_interactive_statics() -> void:
+	for node in _interactive_statics:
+		node.visible = false
 
 
 # Questions
@@ -823,6 +834,8 @@ func _draw_batch(parent: Node3D, kind: String, places: Array) -> void:
 		if not part.casts:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node, true)
+		if kind in INTERACTIVE:
+			_interactive_statics.append(node)
 
 
 ## The gateway's glow, with its ring cut loose so it can turn about its own middle.
