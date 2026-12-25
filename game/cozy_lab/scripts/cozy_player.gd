@@ -7,11 +7,18 @@ extends Node3D
 ## tick, while the limbs hold each pose for a moment, like drawings.
 ##
 ## It knows the world only through the functions given to setup(). Yaw 0 looks along -Z.
+##
+## There are two wizards on the one set of bones, and set_art_version() picks who is seen. The
+## finer satchel comes only with the third and fourth tier.
 
 const CameraRig := preload("res://cozy_lab/scripts/cozy_camera_rig.gd")
 const ProvincePlayer := preload("res://province/scripts/province_player.gd")
 const WizardMesh := preload("res://diorama/scripts/wizard_mesh.gd")
 const Pal := preload("res://diorama/scripts/diorama_palette.gd")
+const Glb := preload("res://diorama/scripts/glb_loader.gd")
+
+const REFINED_WIZARD := "res://cozy_lab/assets/models_v2/wizard_v2.glb"
+const REFINED_PACK := "res://cozy_lab/assets/models_v2/backpack_v2.glb"
 
 enum { WASD_AIM, CLICK_TO_MOVE }
 const MODE_NAMES: Array[String] = ["WASD + Mouse Aim", "Click-to-Move"]
@@ -130,6 +137,14 @@ class Backpack extends Node3D:
 	const BRIGHT := 2.4
 	const WOBBLE := 0.13                ## radians, at the start of a rustle
 
+	const REFINED_FROM := 2             ## the first tier with a refined look
+	## The refined pack starts at its back. This brings that to the back of the plain one.
+	const REFINED_AT := Vector3(0.0, 0.0, 0.06)
+	const REFINED_DIM := 0.5
+	const REFINED_BRIGHT := 2.0
+	const GILT := Color(1.24, 1.10, 0.84)
+	const GILT_GLOW := 0.10
+
 	var tier := -1
 	var fill := 0.0
 	var cloth: ShaderMaterial
@@ -137,7 +152,12 @@ class Backpack extends Node3D:
 	var bag: MeshInstance3D             ## swells as it fills
 	var kit: MeshInstance3D             ## straps and what is tied on
 	var vials: MeshInstance3D
+	var is_refined := false
+	var paints: Array[ShaderMaterial] = []  ## of every look, for the reveal and the clock
 
+	var _look := -1                     ## the one worn; the refined ones come after the plain
+	var _refined := {}                  ## tier -> bag, kit and vials, each with its own paint
+	var _refined_glows: Array[ShaderMaterial] = []
 	var _rest := Transform3D.IDENTITY
 	var _shake := 0.0                   ## seconds left
 	var _shake_time := 1.0
@@ -158,6 +178,7 @@ class Backpack extends Node3D:
 		cloth.set_shader_parameter("albedo_tex", _palette)
 		cloth.set_shader_parameter("circuit_scale", 6.0)
 		glow = Pal.make_surface_mat("", CYAN, Vector3.ONE, DIM)
+		paints = [cloth, glow]
 		bag = _part("Bag", cloth)
 		kit = _part("Kit", cloth)
 		vials = _part("Vials", glow)
@@ -171,18 +192,70 @@ class Backpack extends Node3D:
 		return node
 
 	func dress(new_tier: int, fill_ratio: float) -> void:
-		new_tier = clampi(new_tier, 0, TIERS - 1)
+		tier = clampi(new_tier, 0, TIERS - 1)
 		fill = clampf(fill_ratio, 0.0, 1.0)
-		if new_tier != tier:
-			tier = new_tier
-			if not _meshes.has(tier):
-				_meshes[tier] = _sew(tier)
-			bag.mesh = _meshes[tier][0]
-			kit.mesh = _meshes[tier][1]
-			vials.mesh = _meshes[tier][2]
-			vials.visible = vials.mesh != null
+		_wear()
 		bag.scale = Vector3(1.0 + 0.05 * fill, 1.0 + 0.03 * fill, 1.0 + 0.28 * fill)
 		glow.set_shader_parameter("emission_boost", lerpf(DIM, BRIGHT, fill))
+		for m in _refined_glows:
+			m.set_shader_parameter("emission_boost", lerpf(REFINED_DIM, REFINED_BRIGHT, fill))
+
+	## Takes on the refined looks, for the tiers that have one, or goes back to the plain ones.
+	func refine(use_v2: bool) -> void:
+		is_refined = use_v2
+		if use_v2 and _refined.is_empty():
+			_read_refined()
+		dress(tier, fill)
+
+	func _wear() -> void:
+		var fine := is_refined and _refined.has(tier)
+		var look := tier + (TIERS if fine else 0)
+		if look == _look:
+			return
+		_look = look
+		if not fine and not _meshes.has(tier):
+			_meshes[tier] = _sew(tier)
+		var meshes: Array = _refined[tier] if fine else _meshes[tier]
+		var parts: Array[MeshInstance3D] = [bag, kit, vials]
+		for i in parts.size():
+			parts[i].mesh = meshes[i]
+			parts[i].position = REFINED_AT if fine else Vector3.ZERO
+			parts[i].material_override = null if fine else (glow if parts[i] == vials else cloth)
+		vials.visible = vials.mesh != null
+
+	func _read_refined() -> void:
+		var root := Glb.load_scene(REFINED_PACK)
+		if root == null:
+			return
+		var made: Array[ShaderMaterial] = []
+		Glb.apply_diorama_materials(root, made)
+		var meshes: Array[Mesh] = []
+		for title: String in ["Bag", "Kit", "VialGlow"]:
+			var part := root.find_child(title, true, false) as MeshInstance3D
+			if part != null:
+				meshes.append(part.mesh)
+		root.free()
+		if meshes.size() != 3:
+			return
+		for look in range(REFINED_FROM, TIERS):
+			_refined[look] = _paint_refined(meshes, look == TIERS - 1)
+
+	## The three meshes in paints of their own, the best with a touch of gold on it.
+	func _paint_refined(meshes: Array[Mesh], gilded: bool) -> Array[Mesh]:
+		var painted: Array[Mesh] = []
+		for i in meshes.size():
+			var mesh: Mesh = meshes[i].duplicate()
+			var paint := mesh.surface_get_material(0).duplicate() as ShaderMaterial
+			paint.set_shader_parameter("circuit_scale", 6.0)
+			if i == 2:
+				_refined_glows.append(paint)
+			elif gilded:
+				paint.set_shader_parameter("tint", GILT)
+				paint.set_shader_parameter("emission_boost", GILT_GLOW)
+			mesh.surface_set_material(0, paint)
+			paints.append(paint)
+			painted.append(mesh)
+		return painted
 
 	func rustle(duration: float) -> void:
 		_shake_time = maxf(duration, 0.01)
@@ -308,6 +381,24 @@ class Backpack extends Node3D:
 			_clip_vial(k, v, 0.172 * side, -0.010, 0.066, 0.026, GOLD)
 
 
+## A model of the wizard, and what WizardMesh needs of it.
+class Look:
+	var model: Node3D
+	var skeleton: Skeleton3D
+	var clips: AnimationPlayer
+	var eyes: StandardMaterial3D
+
+	func _init(root: Node3D, eye_mat: StandardMaterial3D) -> void:
+		model = root
+		eyes = eye_mat
+		skeleton = root.find_children("*", "Skeleton3D", true, false)[0]
+		clips = root.find_children("*", "AnimationPlayer", true, false)[0]
+		clips.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		clips.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+		clips.get_animation("Walk").loop_mode = Animation.LOOP_LINEAR
+		clips.get_animation("Cast").loop_mode = Animation.LOOP_NONE
+
+
 var wizard: WizardMesh
 var contact_shadow: MeshInstance3D
 var crystal_light: OmniLight3D
@@ -339,6 +430,7 @@ var cast_timer := 0.0               ## counts down from CAST_TIME
 var cast_cooldown := 0.0
 var pose_fps := POSE_RATES[0]
 var reveal := 0.0
+var art_v2 := true
 
 var _height_fn := Callable()
 var _walkable_fn := Callable()
@@ -353,6 +445,12 @@ var _stride := 0.0                  ## 0..1 through the Walk clip
 var _pose_clock := 0.0
 var _pack_bone := -1                ## -1 hangs the pack on the wizard itself
 var _pack_offset := PACK_SEAT       ## from that bone
+var _pack_mount: Node3D
+var _plain: Look
+var _refined: Look                  ## null until asked for, or if there is none to be had
+var _lunge := 0.0                   ## metres ahead of where the wizard stands
+var _staff_pitch := 0.0
+var _staff_held := Quaternion.IDENTITY  ## how the clip alone holds the staff
 
 
 func _init() -> void:
@@ -360,13 +458,11 @@ func _init() -> void:
 	wizard = WizardMesh.new()
 	wizard.name = "Wizard"
 	add_child(wizard)
-	var clips := wizard.anim_player
-	clips.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	clips.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
-	clips.get_animation("Walk").loop_mode = Animation.LOOP_LINEAR
-	clips.get_animation("Cast").loop_mode = Animation.LOOP_NONE
+	_plain = Look.new(wizard.get_node("Model"), wizard.eye_mat)
+	_staff_held = wizard.skeleton.get_bone_pose_rotation(wizard.staff_bone)
 
 	_wear_backpack()
+	set_art_version(art_v2)
 
 	contact_shadow = ProvincePlayer._make_contact_shadow()
 	add_child(contact_shadow)
@@ -496,9 +592,9 @@ func set_reveal(amount: float) -> void:
 	(aim_reticle.material_override as StandardMaterial3D).albedo_color = glow
 
 
-## Where the wizard is drawn.
+## Where the wizard is drawn, for the camera to follow. A lunge does not tug at it.
 func visual_position() -> Vector3:
-	return wizard.position
+	return ground_pos
 
 
 ## The crystal the player sees: the one before the eyes in first person, else the wizard's.
@@ -506,6 +602,65 @@ func crystal_world_position() -> Vector3:
 	if camera_mode == CameraRig.Mode.FIRST_PERSON and camera_rig != null:
 		return camera_rig.fp_crystal_position(ground_pos)
 	return wizard.crystal_world_position()
+
+
+# Two looks
+
+## True shows the refined wizard, and the refined satchel from the third tier up; false the
+## first ones. Pose, mount and crystal stay where they are. A model that cannot be read leaves
+## the first one on.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	if use_v2 and _refined == null:
+		_refined = _read_refined()
+	backpack.refine(use_v2)
+	# The wizard feeds these the reveal and the clock along with its own.
+	for m in backpack.paints:
+		if not wizard.materials.has(m):
+			wizard.materials.append(m)
+	wizard.set_reveal(reveal)
+
+	var look := _refined if use_v2 and _refined != null else _plain
+	_plain.model.visible = look == _plain
+	if _refined != null:
+		_refined.model.visible = look == _refined
+	if wizard.skeleton == look.skeleton:
+		return
+	wizard.skeleton.set_bone_pose_rotation(wizard.staff_bone, _staff_held)
+	wizard.skeleton = look.skeleton
+	wizard.anim_player = look.clips
+	wizard.eye_mat = look.eyes
+	_staff_held = look.skeleton.get_bone_pose_rotation(wizard.staff_bone)
+	if _pack_bone >= 0:
+		_pack_mount.get_parent().remove_child(_pack_mount)
+		look.skeleton.add_child(_pack_mount)
+	if is_inside_tree() and _height_fn.is_valid():
+		_take_pose()
+
+
+## The other wizard, or null unless the bones are the same ones in the same order.
+func _read_refined() -> Look:
+	var model := Glb.load_scene(REFINED_WIZARD)
+	if model == null:
+		return null
+	var found := model.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty() or _bone_names(found[0]) != _bone_names(_plain.skeleton):
+		push_error("%s has other bones" % REFINED_WIZARD)
+		model.free()
+		return null
+	model.name = "ModelRefined"
+	wizard.add_child(model)
+	var painted: Array[ShaderMaterial] = []
+	var eyes: StandardMaterial3D = Glb.apply_diorama_materials(model, painted, 0.0, true).eye_mat
+	wizard.materials.append_array(painted)
+	return Look.new(model, eyes)
+
+
+static func _bone_names(bones: Skeleton3D) -> PackedStringArray:
+	var names := PackedStringArray()
+	for i in bones.get_bone_count():
+		names.append(bones.get_bone_name(i))
+	return names
 
 
 # The satchel
@@ -528,10 +683,9 @@ func _wear_backpack() -> void:
 		mount = Node3D.new()
 		wizard.add_child(mount)
 	mount.name = "BackpackMount"
+	_pack_mount = mount
 	backpack = Backpack.new(_pack_offset)
 	mount.add_child(backpack)
-	# The wizard feeds these the reveal and the clock along with its own.
-	wizard.materials.append_array([backpack.cloth, backpack.glow])
 
 
 ## Shows the satchel of a tier, 0 to 3, bulging and glowing the more is in it.
@@ -733,7 +887,25 @@ func _animate(dt: float, fired: bool) -> void:
 	backpack.step(dt)
 
 
+## Throws the drawn wizard `lunge_m` ahead and turns the staff in the fist by `staff_pitch_rad`,
+## as CozyMelee.get_body_lunge_offset() and get_staff_butt_pitch_rad() have it. Where the wizard
+## stands, and what is bumped into, stay the same. Zeros put everything back.
+func apply_melee_pose(lunge_m: float, staff_pitch_rad: float) -> void:
+	if lunge_m == _lunge and staff_pitch_rad == _staff_pitch:
+		return
+	_lunge = lunge_m
+	_staff_pitch = staff_pitch_rad
+	_turn_staff()
+	_place_body()
+
+
+func _turn_staff() -> void:
+	wizard.skeleton.set_bone_pose_rotation(wizard.staff_bone, _staff_held * Quaternion(Vector3.RIGHT, _staff_pitch))
+	wizard.skeleton.force_update_all_bone_transforms()
+
+
 func _take_pose() -> void:
+	wizard.skeleton.set_bone_pose_rotation(wizard.staff_bone, _staff_held)
 	var moving := velocity != Vector2.ZERO
 	if cast_timer > 0.0:
 		var steps: Array[Transform3D] = []
@@ -751,7 +923,8 @@ func _take_pose() -> void:
 		_seek("Idle", fposmod(_time * IDLE_RATE / wizard.anim_player.get_animation("Idle").length, 1.0))
 	var blink := fmod(_time, BLINK_EVERY) / BLINK_TIME
 	wizard.set_blink(sin(PI * blink) if blink < 1.0 else 0.0)
-	wizard.skeleton.force_update_all_bone_transforms()
+	_staff_held = wizard.skeleton.get_bone_pose_rotation(wizard.staff_bone)
+	_turn_staff()
 	_place_body()
 
 
@@ -764,9 +937,10 @@ func _seek(clip: String, share: float) -> void:
 
 func _place_body() -> void:
 	var tilt := Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(ground_normal, LEAN).normalized()))
-	wizard.transform = Transform3D(tilt * Basis(Vector3.UP, _yaw), ground_pos)
+	var at := ground_pos + facing.slide(ground_normal) * _lunge
+	wizard.transform = Transform3D(tilt * Basis(Vector3.UP, _yaw), at)
 	wizard.sync_markers()
-	contact_shadow.transform = Transform3D(Basis(Quaternion(Vector3.UP, ground_normal)), ground_pos + ground_normal * 0.02)
+	contact_shadow.transform = Transform3D(Basis(Quaternion(Vector3.UP, ground_normal)), at + ground_normal * 0.02)
 	crystal_light.position = crystal_world_position()
 
 

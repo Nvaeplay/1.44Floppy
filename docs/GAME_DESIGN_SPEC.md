@@ -74,3 +74,12 @@
 
 ## 9. Multiplayer & Single-Player Coexistence
 - Every Phase 6 progression module (`CozyShop`, `CozyCrafting`, `CozySpellbook`, `CozyReputation`, `CozyInventory` Safe Pocket) is architected as a **pure, deterministic, JSON-serializable state service** cleanly separated from Godot UI & 3D scene nodes — enabling **Phase 7 Trio Co-op (`ENetMultiplayerPeer`)** without rewriting economy, spell, or reputation logic.
+
+---
+
+## 10. Standing Asset Retention & Tier-Repurposing Policy
+- **Retain ALL generated 3D/art assets permanently** — never delete or overwrite earlier/simpler Version A assets when creating refined Version B models.
+- **Repurpose earlier assets into progression tiers & world variety** to conserve tokens and enrich visual progression:
+  - **Wizard Backpacks:** Version A satchel serves as starter **Tier 0–1** (`Worn Cloth Pouch` / `Weathered Leather Messenger Satchel`); Astra 6.3's refined `backpack_v2.glb` serves as upgraded **Tier 2–3** (`Arcane Explorer's Pack` / `Master Relic Satchel`, with enhanced gold/crystal trim at Tier 3).
+  - **Chests & Reliquaries:** Earlier wooden `loot_chest.glb` serves Floor 1 / outer common chests; Astra 6.3's ornate `castle_reliquary_chest_v2.glb` serves protected Floor 2–3 Oracle Vault chests.
+  - **Flora, Crystals, Ruins & NPCs:** Earlier models remain available for common/outskirts variants and live `[U]` A/B comparison while refined Version B models elevate higher tiers, upgraded hubs, and focal landmarks.

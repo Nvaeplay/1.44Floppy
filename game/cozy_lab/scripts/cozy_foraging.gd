@@ -9,6 +9,7 @@ extends Node3D
 const Crystals := preload("res://cozy_lab/scripts/cozy_crystals.gd")
 const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
 const Pal := preload("res://diorama/scripts/diorama_palette.gd")
+const Glb := preload("res://diorama/scripts/glb_loader.gd")
 
 const REACH := 2.1
 const STOREY := 1.8                 ## a plant this far above or below is on another floor
@@ -39,6 +40,26 @@ const SPECIES := {
 	"starbloom_lily": {"glow": 1.4, "mote": Color("#FFE27A"), "sway": 0.06},
 	"aether_fern": {"glow": 1.3, "mote": Color("#A890FF"), "sway": 0.05},
 	"gloomroot_tuber": {"glow": 1.2, "mote": Color("#FFB848"), "sway": 0.0},
+}
+
+const MODEL_DIR := "res://cozy_lab/assets/models_v2/"
+## The parts of each version B model: what stays, what goes, and what goes and glows. The
+## bush has only its berries to give, so those are shared out between the last two.
+const MODEL_PARTS := {
+	"forage_mushroom_v2": ["Mycelium", "VelvetCaps", "CapGlow"],
+	"forage_herb_flower_v2": ["Rosette", "Stalks", "PetalGlow"],
+	"forage_berry_bush_v2": ["Bramble", "BerryGlow", "BerryGlow"],
+}
+## Version B of each species: which model at what size, and the tints that set it apart, of
+## what goes and of what glows.
+const REFINED := {
+	"twilight_cap": {"model": "forage_mushroom_v2", "size": 0.8, "crop": Color(0.84, 0.66, 1.08), "glow": Color(1.10, 0.86, 0.80)},
+	"moonveil_shroom": {"model": "forage_mushroom_v2", "size": 1.0, "crop": Color(0.88, 1.12, 1.55), "glow": Color(0.58, 1.20, 1.80)},
+	"silverleaf_herb": {"model": "forage_herb_flower_v2", "size": 0.7, "crop": Color(0.90, 1.15, 1.40), "glow": Color(1.12, 1.05, 0.95)},
+	"duskberry_cluster": {"model": "forage_berry_bush_v2", "size": 0.75, "crop": Color(1.05, 0.75, 1.12), "glow": Color(1.05, 0.75, 1.12)},
+	"starbloom_lily": {"model": "forage_herb_flower_v2", "size": 1.0, "crop": Color(0.80, 1.0, 1.15), "glow": Color(0.72, 1.05, 1.12)},
+	"aether_fern": {"model": "forage_herb_flower_v2", "size": 1.25, "crop": Color(0.88, 0.82, 1.50), "glow": Color(0.95, 0.58, 1.15)},
+	"gloomroot_tuber": {"model": "forage_herb_flower_v2", "size": 0.75, "crop": Color(0.78, 0.62, 0.90), "glow": Color(1.50, 0.88, 0.42)},
 }
 
 const SPOTS: Array[Dictionary] = [
@@ -98,6 +119,7 @@ var plants: Array[Plant] = []
 var bursts: Array[Crystals.Burst] = []
 var run_seed := 0
 var reveal := 0.0
+var art_v2 := true                  ## version B, the painted models, or version A, grown here
 
 var _ground := Callable()
 var _walkable := Callable()
@@ -110,6 +132,8 @@ var _clock := 0.0
 var _dull: ShaderMaterial
 var _glows := {}                    ## by species
 var _mote_inks := {}
+var _paints: Array[ShaderMaterial] = []    ## of version B
+var _refined := {}                  ## by species, meshes and paints of version B. Empty if its model failed
 var _rng := RandomNumberGenerator.new()
 
 static var _meshes := {}
@@ -184,6 +208,7 @@ class Plant extends Node3D:
 	var picked := false
 	var awake := true
 	var sway := 0.0
+	var body: MeshInstance3D
 	var crop: MeshInstance3D
 	var bloom: MeshInstance3D
 	var motes: MeshInstance3D
@@ -256,14 +281,14 @@ func _grow(spot: Dictionary, node_id: String) -> void:
 	var at := _open_spot(spot.at + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf() * JITTER)
 	plant.position = Vector3(at.x, _span(at).x, at.y)
 
-	var shapes := _shapes(spot.item)
-	var body := Crystals._piece("Body", shapes[0], _dull)
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	plant.crop = Crystals._piece("Crop", shapes[1], _dull)
-	plant.bloom = Crystals._piece("Bloom", shapes[2], _glows[spot.item])
+	plant.body = Crystals._piece("Body", null, null)
+	plant.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	plant.crop = Crystals._piece("Crop", null, null)
+	plant.bloom = Crystals._piece("Bloom", null, null)
 	plant.motes = Crystals._piece("Motes", _mote_mesh(), _mote_inks[spot.item])
-	for part: Node in [body, plant.crop, plant.bloom, plant.motes]:
+	for part: Node in [plant.body, plant.crop, plant.bloom, plant.motes]:
 		plant.add_child(part)
+	_dress(plant)
 	add_child(plant)
 	plants.append(plant)
 	plant.pose(_clock)
@@ -305,6 +330,8 @@ func step(dt: float, player_pos: Vector3, hold_f: bool, can_pick := true) -> Dic
 	for ink: Material in _glows.values():
 		if ink is ShaderMaterial:
 			ink.set_shader_parameter("clock", _clock)
+	for paint in _paints:
+		paint.set_shader_parameter("clock", _clock)
 	for plant in plants:
 		if plant.awake:
 			plant.pose(_clock)
@@ -430,10 +457,109 @@ func get_stats() -> Dictionary:
 		"seed": run_seed, "total": plants.size(), "remaining": remaining, "picked": plants.size() - remaining,
 		"by_species": by_species, "by_region": by_region, "bursts": bursts.size(),
 		"lights": find_children("*", "Light3D", true, false).size(),
+		"art_version": "B" if art_v2 else "A",
 	}
 
 
 # Looks
+
+## Version B dresses the plants in the painted models, version A in what is grown here. What
+## was picked stays picked.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	for plant in plants:
+		_dress(plant)
+
+
+## A species whose model failed keeps version A.
+func _dress(plant: Plant) -> void:
+	var look: Dictionary = _refine(plant.item_id) if art_v2 else {}
+	var shapes: Array = _shapes(plant.item_id) if look.is_empty() else look.shapes
+	var inks: Array = [_dull, _dull, _glows[plant.item_id]] if look.is_empty() else look.inks
+	var parts: Array[MeshInstance3D] = [plant.body, plant.crop, plant.bloom]
+	for i in parts.size():
+		parts[i].mesh = shapes[i]
+		parts[i].material_override = inks[i]
+		parts[i].scale = Vector3.ONE * (1.0 if look.is_empty() else REFINED[plant.item_id].size)
+		# The models end at the ground, so on a slope they stand a little in it.
+		parts[i].position.y = 0.0 if look.is_empty() else -0.03
+
+
+## Meshes and paints of a species in version B, made when first asked for.
+func _refine(id: String) -> Dictionary:
+	if not _refined.has(id):
+		var spec: Dictionary = REFINED[id]
+		var model := _read_model(spec.model)
+		_refined[id] = {}
+		if not model.is_empty():
+			var glow: float = SPECIES[id].glow
+			var crop_glow := glow if spec.model == "forage_berry_bush_v2" else 0.0
+			_refined[id] = {"shapes": model.shapes, "inks": [_painted(model.pictures[0], Color.WHITE, 0.0),
+				_painted(model.pictures[1], spec.crop, crop_glow), _painted(model.pictures[2], spec.glow, glow)]}
+	return _refined[id]
+
+
+func _painted(picture: Texture2D, tint: Color, glow: float) -> ShaderMaterial:
+	var paint: ShaderMaterial = Pal.make_surface_mat("", tint, Vector3.ONE, glow, 0.0, 0.0)
+	paint.set_shader_parameter("albedo_tex", picture)
+	paint.set_shader_parameter("circuit_scale", 6.0)
+	paint.set_shader_parameter("reveal", reveal)
+	paint.set_shader_parameter("clock", _clock)
+	_paints.append(paint)
+	return paint
+
+
+## The meshes and pictures of a model by MODEL_PARTS, or {} if it could not be read.
+static func _read_model(title: String) -> Dictionary:
+	if not _meshes.has(title):
+		_meshes[title] = {}
+		var scene := Glb.load_scene(MODEL_DIR + title + ".glb")
+		if scene != null:
+			var names: Array = MODEL_PARTS[title]
+			var shapes: Array[ArrayMesh] = []
+			var pictures: Array[Texture2D] = []
+			for i in names.size():
+				var part := scene.find_child(names[i], true, false) as MeshInstance3D
+				if part == null:
+					push_error("%s has no %s" % [title, names[i]])
+					break
+				var share := Vector2(0.0, 1.0)
+				if names.count(names[i]) > 1:
+					share = Vector2(0.0, 0.5) if names.find(names[i]) == i else Vector2(0.5, 1.0)
+				shapes.append(_two_sided(part.mesh, share))
+				pictures.append((part.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
+			if shapes.size() == names.size():
+				_meshes[title] = {"shapes": shapes, "pictures": pictures}
+			scene.free()
+	return _meshes[title]
+
+
+## The triangles from `share.x` to `share.y` of a mesh, each with its back: leaves and petals
+## are single sheets, and the shader shows only fronts.
+static func _two_sided(source: Mesh, share: Vector2) -> ArrayMesh:
+	var from := source.surface_get_arrays(0)
+	var picks: PackedInt32Array = from[Mesh.ARRAY_INDEX]
+	var tris := picks.size() / 3
+	picks = picks.slice(roundi(tris * share.x) * 3, roundi(tris * share.y) * 3)
+	var back := picks.duplicate()
+	back.reverse()
+	var spots := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for side: Array in [[picks, 1.0], [back, -1.0]]:
+		for i: int in side[0]:
+			spots.append(from[Mesh.ARRAY_VERTEX][i])
+			normals.append(from[Mesh.ARRAY_NORMAL][i] * side[1])
+			uvs.append(from[Mesh.ARRAY_TEX_UV][i])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = spots
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
 
 func set_reveal(amount: float) -> void:
 	reveal = clampf(amount, 0.0, 1.0)
@@ -444,6 +570,8 @@ func set_reveal(amount: float) -> void:
 		else:
 			ink.albedo_color = Color(Color.WHITE.lerp(PHOSPHOR_LIGHT, reveal * 0.8), ink.albedo_color.a)
 			ink.emission = ink.albedo_color
+	for paint in _paints:
+		paint.set_shader_parameter("reveal", reveal)
 	for id: String in _mote_inks:
 		_mote_inks[id].albedo_color = _shown(SPECIES[id].mote)
 	for burst in bursts:

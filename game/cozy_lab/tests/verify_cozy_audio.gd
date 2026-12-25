@@ -19,18 +19,20 @@ const CATEGORIES: Array[String] = ["environment", "movement", "magic", "crystal"
 const CUES := {
 	"environment": ["amb_sanctuary_wind", "amb_root_hollow_woods", "amb_citadel_stone", "amb_waystone_cove",
 		"amb_waterfall_rush", "amb_crystal_hum", "amb_brazier_fire", "amb_emerald_fen", "amb_oracle_highlands",
-		"amb_briar_deep", "amb_sunken_ruins", "amb_castle_interior", "oracle_hum"],
+		"amb_briar_deep", "amb_sunken_ruins", "amb_castle_interior", "oracle_hum", "amb_sanctuary_hearth"],
 	"movement": ["step_stone", "step_grass", "step_dirt", "step_wood", "step_water", "cloth_rustle", "breath_exert",
 		"breath_exhausted"],
 	"magic": ["spell_bolt_cast", "spell_surge_cast", "spell_bolt_impact", "spell_shield_up", "spell_shield_block",
 		"spell_no_mana", "enemy_skel_step", "enemy_skel_telegraph", "enemy_skel_attack", "enemy_skel_hit",
 		"enemy_skel_collapse", "enemy_goblin_rummage", "enemy_goblin_scurry", "guard_halt", "guard_aggro", "guard_clash",
-		"goblin_thief_rustle", "goblin_pickpocket_snatch", "goblin_loot_recover", "goblin_war_cry", "goblin_rush_slash"],
+		"goblin_thief_rustle", "goblin_pickpocket_snatch", "goblin_loot_recover", "goblin_war_cry", "goblin_rush_slash",
+		"spell_blink", "spell_snare", "spell_nova", "scroll_cast"],
 	"crystal": ["crystal_hum_near", "crystal_siphon_start", "crystal_siphon_pulse", "crystal_crack", "crystal_shatter",
 		"crystal_pickup"],
 	"loot": ["chest_open", "loot_common", "loot_uncommon", "loot_rare", "loot_epic", "loot_legendary", "inv_open",
-		"inv_close", "inv_stack", "inv_drop", "inv_full", "forage_pick", "consume_eat", "lore_read"],
-	"extraction": ["extract_start", "extract_loop", "extract_threat", "extract_complete"],
+		"inv_close", "inv_stack", "inv_drop", "inv_full", "forage_pick", "consume_eat", "lore_read", "hub_craft_brew", "hub_upgrade_pack",
+		"burrow_stash_open", "safe_pocket_lock"],
+	"extraction": ["extract_start", "extract_loop", "extract_threat", "extract_complete", "rep_rank_up"],
 }
 ## The Phase 5 cues: [bus, loop, max_distance, duration_sec]
 const PHASE5 := {
@@ -43,6 +45,13 @@ const PHASE5 := {
 	"goblin_loot_recover": ["SFX", false, 20.0, 0.9], "goblin_war_cry": ["SFX", false, 28.0, 0.9],
 	"goblin_rush_slash": ["SFX", false, 22.0, 0.5],
 }
+## The Phase 6 cues, the same way
+const PHASE6 := {
+	"spell_blink": ["SFX", false, 24.0, 0.6], "spell_snare": ["SFX", false, 26.0, 0.9], "spell_nova": ["SFX", false, 36.0, 1.4],
+	"scroll_cast": ["SFX", false, 32.0, 1.5], "hub_craft_brew": ["SFX", false, 16.0, 1.1], "hub_upgrade_pack": ["UI", false, 0.0, 1.0],
+	"rep_rank_up": ["UI", false, 0.0, 1.8], "burrow_stash_open": ["SFX", false, 18.0, 1.0], "safe_pocket_lock": ["UI", false, 0.0, 0.5],
+	"amb_sanctuary_hearth": ["Ambience", true, 14.0, 8.0],
+}
 const TAKES := {"step_stone": 3, "step_grass": 3, "step_dirt": 3, "step_wood": 3, "step_water": 2,
 	"spell_bolt_cast": 2, "spell_bolt_impact": 2, "crystal_crack": 3}
 const TIERS: Array[String] = ["common", "uncommon", "rare", "epic", "legendary"]
@@ -53,6 +62,7 @@ const EAR := Vector3(0, 1.5, 0)
 const NEAR := Vector3(1, 0, 1)
 const FIRE := Vector3(-2, 1, 0)
 const ORB := Vector3(3, 2, -1)
+const HEARTH := Vector3(5.4, 0.4, 3)
 
 
 class Watch extends Logger:
@@ -105,6 +115,7 @@ func _run() -> void:
 	_check_buses()
 	_check_regions()
 	_check_indoors()
+	_check_hearth()
 	_check_events()
 	_check_breathing()
 	_check_crystal()
@@ -161,7 +172,13 @@ func _check_manifest() -> void:
 		var row: Dictionary = by_id.get(id, {})
 		if [row.get("bus"), row.get("loop"), row.get("max_distance"), row.get("duration_sec")] != PHASE5[id]:
 			wrong.append(id)
-	check(wrong.is_empty() and rows.size() == 68, "all %d Phase 5 cues are as asked %s" % [PHASE5.size(), wrong])
+	check(wrong.is_empty() and rows.size() == 68 + PHASE6.size(), "all %d Phase 5 cues are as asked %s" % [PHASE5.size(), wrong])
+	wrong.clear()
+	for id: String in PHASE6:
+		var row: Dictionary = by_id.get(id, {})
+		if [row.get("bus"), row.get("loop"), row.get("max_distance"), row.get("duration_sec")] != PHASE6[id]:
+			wrong.append(id)
+	check(wrong.is_empty() and PHASE6.size() == 10, "all %d Phase 6 cues are as asked %s" % [PHASE6.size(), wrong])
 	check(REGIONS.size() == 8 and Audio.REGION_BEDS == REGIONS, "all %d regions have a bed" % REGIONS.size())
 
 
@@ -320,6 +337,28 @@ func _check_indoors() -> void:
 	check(hall.gain == 0.0 and not hall.player.playing and orb.gain == 0.0 and outside.gain > 0.7, "outdoors the region is back, alone")
 
 
+func _check_hearth() -> void:
+	title("hearth")
+	var hearth: Audio.Bed = audio.beds.amb_sanctuary_hearth
+	var burn := func(times: int, pos: Vector3, level: float) -> void:
+		for k in times:
+			audio.update_sanctuary_hearth(pos, level)
+			_steps(1, "sanctuary")
+	_steps(30, "sanctuary")
+	check(hearth.gain == 0.0 and not hearth.player.playing, "cold until asked for")
+	burn.call(10, HEARTH, 1.0)
+	check(hearth.gain > 0.0 and hearth.gain < 1.0, "it fades in")
+	burn.call(60, HEARTH, 1.0)
+	check(hearth.gain == 1.0 and hearth.player.playing and hearth.player.position == HEARTH and hearth.player.max_distance == 14.0,
+		"and burns where it stands")
+	burn.call(60, HEARTH, 0.4)
+	check(is_equal_approx(hearth.gain, 0.4), "as low as it is told")
+	burn.call(60, HEARTH, 7.0)
+	check(hearth.gain == 1.0, "and never above full")
+	_steps(90, "sanctuary")
+	check(hearth.gain == 0.0 and not hearth.player.playing, "it goes out when the calls stop")
+
+
 ## Every event of the contract, each of which must play a sound.
 func _check_events() -> void:
 	title("events")
@@ -354,6 +393,15 @@ func _check_events() -> void:
 		_plays("guard %s" % pair[0], func() -> void: audio.play_guard_event(pair[0], NEAR), pair[1])
 	for pair: Array in [["pick", "forage_pick"], ["consume", "consume_eat"], ["lore", "lore_read"]]:
 		_plays("forage %s" % pair[0], func() -> void: audio.play_forage_event(pair[0], NEAR), pair[1])
+	for pair: Array in [["blink", "spell_blink", "phase_blink"], ["snare", "spell_snare", "aether_snare"],
+			["nova", "spell_nova", "starlight_nova"], ["scroll", "scroll_cast", "scroll_chain_surge"]]:
+		_plays("spell %s" % pair[0], func() -> void: audio.play_spell_event(pair[0], pair[2], NEAR), pair[1])
+		_plays("casting %s" % pair[2], func() -> void: audio.play_spell_event("cast", pair[2], NEAR), pair[1])
+	for pair: Array in [["craft_brew", "hub_craft_brew"], ["upgrade_pack", "hub_upgrade_pack"], ["rep_rank_up", "rep_rank_up"],
+			["burrow_open", "burrow_stash_open"], ["safe_lock", "safe_pocket_lock"], ["buy", "inv_stack"], ["sell", "inv_stack"]]:
+		_plays("hub %s" % pair[0], func() -> void: audio.play_hub_event(pair[0], NEAR), pair[1])
+	for pair: Array in [["upgrade_pack", "hub_upgrade_pack"], ["rep_rank_up", "rep_rank_up"], ["safe_lock", "safe_pocket_lock"]]:
+		_plays("hub %s with no place" % pair[0], func() -> void: audio.play_hub_event(pair[0]), pair[1])
 	var before := audio.events_fired
 	for k in 4:
 		audio.play_footstep("stone", Vector3(k, 0, 0), true)
@@ -584,6 +632,8 @@ func _check_bare(view: SubViewport) -> void:
 	check(stats.bake_ms < BAKE_LIMIT_MS, "baked in %.1f ms" % stats.bake_ms)
 	var long := PHASE5.keys().filter(func(id: String) -> bool: return PHASE5[id][1] and audio._cues[id].streams[0].get_length() > 2.01)
 	check(long.is_empty(), "the Phase 5 loops are short %s" % [long])
+	var short := PHASE6.keys().filter(func(id: String) -> bool: return audio._cues[id].streams[0].get_length() < (2.0 if PHASE6[id][1] else PHASE6[id][3] - 0.01))
+	check(short.is_empty(), "the Phase 6 cues are drawn in full %s" % [short])
 	_check_sounds(audio)
 	_check_music()
 	_check_ascii()
@@ -601,6 +651,7 @@ func _check_time() -> void:
 		audio.update_breathing(TICK, 0.1, k % 400 < 200)
 		audio.update_crystal_audio(TICK, 1.0, "epic", true, fposmod(k * 0.005, 1.0), NEAR)
 		audio.update_extraction_audio(TICK, true, fposmod(k * 0.002, 1.0), true, NEAR)
+		audio.update_sanctuary_hearth(HEARTH)
 		audio.step(TICK, EAR, REGIONS.keys()[(k / 300) % REGIONS.size()], 1.0, FIRE))
 	audio.set_indoor_floor(0)
 	_time("a footstep and a bolt", func(_k: int) -> void:
@@ -624,6 +675,9 @@ func _fire_everything() -> void:
 	audio.play_creature_event("pickpocket", "goblin", NEAR)
 	audio.play_guard_event("halt", NEAR)
 	audio.play_forage_event("consume")
+	audio.play_spell_event("nova", "starlight_nova", NEAR)
+	audio.play_hub_event("craft_brew", NEAR)
+	audio.update_sanctuary_hearth(HEARTH)
 	audio.set_indoor_floor(3, ORB)
 	audio.set_indoor_floor(0)
 	audio.update_extraction_audio(TICK, true, 0.5, true, NEAR)

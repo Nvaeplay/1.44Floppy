@@ -3,9 +3,10 @@ extends Node3D
 ## The Vigilant Wardens: five halberdiers who walk the Bastion and mind their own business.
 ##
 ## They are neutral. Lingering in the restricted vault earns a warning and nothing more.
-## Only a bolt that hits a warden, or a theft from a protected chest, turns them, and then
-## they stay turned until reset(). A turned warden hunts on its own floor and does not
-## take the stairs.
+## Only a blow that lands on a warden, or a theft that one of them witnesses, turns them, and
+## then they stay turned until reset(). A turned warden hunts on its own floor and does not
+## take the stairs. What the wizard did before counts too: set_reputation_state() opens the
+## vault to the trusted and turns the wardens on whoever is wanted.
 ##
 ## Nothing here touches the player: sounds, blows and messages go out through the three
 ## callbacks, and each may be left empty. Keep this node at the origin.
@@ -13,6 +14,9 @@ extends Node3D
 enum State { NEUTRAL_PATROL, SUSPICIOUS_WARN, HOSTILE_CHASE, TELEGRAPH, ATTACK, DEFEATED }
 
 const Castle := preload("res://cozy_lab/scripts/cozy_castle.gd")
+const Loader := preload("res://diorama/scripts/glb_loader.gd")
+
+const REFINED_MODEL := "res://cozy_lab/assets/models_v2/oracle_warden_v2.glb"
 
 const DAMAGE := 22
 const HP := 3
@@ -36,13 +40,17 @@ const RECOVERY_TIME := 0.7
 const STRIKE_AT := 0.16               ## into the swing, when the blade comes down
 
 const SIGHT := 16.0                   ## a turned warden gives chase within this
-const ALARM := 14.0                   ## how far a cry carries between floors
+const ALARM := 14.0                   ## how far a cry carries between floors, and a theft is noticed
+const WANTED_SIGHT := 12.0            ## a wanted wizard is known within this
 const SAME_LEVEL := 1.3
 const LINGER := 0.8                   ## in the vault, before the first warning
 const WARN_AGAIN := 6.0
 const RELAX := 1.2                    ## out of the vault, before walking on
 const GREET := 2.6
 const GREET_AGAIN := 40.0
+const SNARE_DRAG := 0.15              ## how much of its speed a snared warden keeps
+const SHOVE_SPEED := 12.0
+const SHOVE_STRIDE := 0.16
 
 const CELL := 0.4                     ## of the grid turned wardens find their way on
 const GRID_AREA := Rect2(5.0, -31.0, 26.0, 24.0)
@@ -60,10 +68,22 @@ const GREETINGS: Array[String] = ["Well met, traveler. The hall is open to you."
 	"Walk gently. The Oracles are at their work.", "Mind the candles, and leave the seals be."]
 const WARNINGS: Array[String] = ["Halt. This vault is sealed by the Oracles. Step back behind the rope.",
 	"Touch nothing here, traveler. I will not raise my blade unless you make me."]
+const WELCOMES: Array[String] = ["Welcome back, friend of the Oracles. The vault stands open to you.",
+	"The Oracles speak well of you. Go where you please.", "Good to see you, trusted one. All is quiet."]
 
 var on_sound_fn := Callable()         ## (event, kind, pos): step, telegraph, attack, hit, collapse, guard_halt
 var on_player_hit_fn := Callable()    ## (damage, from_pos)
 var on_alert_fn := Callable()         ## (kind, title, text, pos): greet, warn, hostile, defeated
+
+
+## One of a warden's two looks: everything that moves in it.
+class Rig extends RefCounted:
+	var root: Node3D
+	var legs: Array[Node3D] = []      ## right, left
+	var head: Node3D
+	var arm: Node3D
+	var halberd: Node3D
+	var skin: Array[MeshInstance3D] = []
 
 
 class Warden extends Node3D:
@@ -89,13 +109,13 @@ class Warden extends Node3D:
 	var path_to := Vector2.INF
 	var path_age := 0.0
 	var clock := 0.0
+	var snared := 0.0                 ## seconds left
+	var shoved := Vector2.ZERO        ## metres it has yet to be pushed
 
-	var model: Node3D
-	var head: Node3D
-	var arm: Node3D
-	var halberd: Node3D
-	var legs: Array[Node3D] = []
-	var skin: Array[MeshInstance3D] = []
+	var model: Node3D                 ## holds both looks
+	var plain: Rig                    ## Version A
+	var refined: Rig                  ## Version B, null until it is first asked for
+	var worn: Rig                     ## the one to be seen
 	var visor: StandardMaterial3D
 	var seal: Node3D
 
@@ -106,6 +126,10 @@ class Warden extends Node3D:
 
 	func calm_color() -> Color:
 		return ELITE_CALM if elite else CALM
+
+
+	func is_winding_up() -> bool:
+		return state == State.TELEGRAPH or (state == State.ATTACK and not struck)
 
 
 	func enter(next: State) -> void:
@@ -140,6 +164,12 @@ var _warnings := 0
 var _strikes := 0
 var _thefts := 0
 var _said := 0
+var _wanted := false
+var _welcome := false                 ## in the vault too
+var _was_witnessed := false           ## the last theft
+var _reveal := 0.0
+var _revealed: Array[StandardMaterial3D] = [] ## what the reveal reaches
+var _art_v2 := false
 
 
 func _init() -> void:
@@ -170,10 +200,11 @@ func setup(castle_node: Node3D, ground_fn: Callable, walkable_fn: Callable, bloc
 		_dress(warden)
 		add_child(warden)
 		_wardens.append(warden)
+	set_art_version(_art_v2)
 	reset()
 
 
-## Everyone whole, calm and back at their post.
+## Everyone whole, calm and back at their post. What set_reputation_state() said still holds.
 func reset() -> void:
 	_hostile = false
 	_linger = 0.0
@@ -182,6 +213,7 @@ func reset() -> void:
 	_warnings = 0
 	_strikes = 0
 	_thefts = 0
+	_was_witnessed = false
 	for warden in _wardens:
 		var post := warden.route[0]
 		warden.hp = warden.max_hp
@@ -195,6 +227,8 @@ func reset() -> void:
 		warden.greeted = 0.0
 		warden.flash = 0.0
 		warden.clock = 0.0
+		warden.snared = 0.0
+		warden.shoved = Vector2.ZERO
 		warden.forget_path()
 		warden.position = Vector3(post.x, _ground_at(post.x, post.z, post.y), post.z)
 		warden.watch_yaw = _look_out(post)
@@ -217,9 +251,16 @@ func step(dt: float, player_pos: Vector3, player_floor: int) -> void:
 		warden.clock += dt
 		warden.greeted = maxf(0.0, warden.greeted - dt)
 		warden.flash = maxf(0.0, warden.flash - dt * 5.0)
+		warden.snared = maxf(0.0, warden.snared - dt)
 		warden.speed = 0.0
+		if warden.shoved != Vector2.ZERO:
+			_slide(warden, dt)
+			_pose(warden, 1.0 - exp(-14.0 * dt))
+			continue
 		var way := Vector2(player_pos.x, player_pos.z) - warden.at()
 		var near := absf(player_pos.y - warden.position.y) < SAME_LEVEL
+		if _wanted and level == player_floor and way.length() <= WANTED_SIGHT:
+			_recognize(warden)
 		match warden.state:
 			State.NEUTRAL_PATROL:
 				_patrol(warden, dt, way, near)
@@ -248,29 +289,80 @@ func check_bolt_hit(world_pos: Vector3, damage := 1) -> Dictionary:
 		if warden.state == State.DEFEATED or up < 0.0 or up > HIT_TALL \
 				or warden.at().distance_to(Vector2(world_pos.x, world_pos.z)) > HIT_R:
 			continue
-		var provoked := not warden.angry
-		warden.hp -= damage
-		warden.flash = 1.0
-		_say("hit", warden)
-		if warden.hp <= 0:
-			_defeat(warden)
-		_raise_alarm(warden.position, _castle.current_floor_for(warden.position))
-		if provoked:
-			_tell("hostile", warden.title, "You would strike a Warden? To arms!", warden.position)
-		return {"hit": true, "defeated": warden.state == State.DEFEATED, "provoked": provoked,
-			"pos": warden.position + Vector3.UP * 1.1}
+		return _wound(warden, damage)
 	return {"hit": false, "defeated": false, "provoked": false, "pos": world_pos}
 
 
-## A protected chest or relic was taken at `pos`. Answers how many wardens it roused.
+## Slows every warden within `radius`, in the open and on the same level, to a crawl for
+## `duration` seconds. Answers how many. It harms nobody, so nobody takes offence.
+func apply_snare(center: Vector3, radius: float, duration: float) -> int:
+	var caught := _find_within(center, radius)
+	for warden in caught:
+		warden.snared = maxf(warden.snared, duration)
+	return caught.size()
+
+
+## Hits the wardens a snare would reach and throws them outward, as far as `push_dist` or the
+## next wall. As good as a bolt for turning them. Answers how many were hit.
+func apply_nova(center: Vector3, radius: float, damage: int, push_dist: float) -> int:
+	var struck := _find_within(center, radius)
+	for warden in struck:
+		var way := warden.at() - Vector2(center.x, center.z)
+		if way.length() < 1e-3:
+			way = -Vector2(sin(warden.yaw), cos(warden.yaw))
+		_blow(warden, damage, way.normalized() * push_dist)
+	return struck.size()
+
+
+## One blow at one warden, as get_melee_targets() names it in `ref`. `knockback_vec` is how far
+## it is pushed. Answers like check_bolt_hit(), and whether it broke off a swing.
+func apply_melee_hit(guard_ref: Variant, damage: int, knockback_vec: Vector3) -> Dictionary:
+	if not is_instance_valid(guard_ref) or not guard_ref is Warden or guard_ref.state == State.DEFEATED:
+		return {"hit": false, "defeated": false, "provoked": false, "interrupted": false, "pos": Vector3.ZERO}
+	return _blow(guard_ref, damage, Vector2(knockback_vec.x, knockback_vec.z))
+
+
+## Every warden, as CozyMelee.evaluate_targets() takes them. `pos` is at the feet.
+func get_melee_targets() -> Array[Dictionary]:
+	var targets: Array[Dictionary] = []
+	for warden in _wardens:
+		targets.append({"ref": warden, "pos": warden.position, "radius": HIT_R, "hittable": warden.state != State.DEFEATED})
+	return targets
+
+
+## A protected chest or relic was taken at `pos`. Only a warden still standing on that floor
+## within ALARM notices. Answers how many it roused, 0 if nobody saw.
 func report_theft(pos: Vector3, floor_idx: int, item_label := "") -> int:
 	_thefts += 1
+	var witness := _find_witness(pos, floor_idx)
+	_was_witnessed = witness != null
+	if not witness:
+		return 0
 	var roused := _raise_alarm(pos, floor_idx)
-	var witness := _nearest_warden(pos)
-	if witness:
-		var what := item_label if not item_label.is_empty() else "a sealed relic"
-		_tell("hostile", witness.title, "Thief! Put back %s!" % what, witness.position)
+	var what := item_label if not item_label.is_empty() else "a sealed relic"
+	_tell("hostile", witness.title, "Thief! Put back %s!" % what, witness.position)
 	return roused
+
+
+func was_last_theft_witnessed() -> bool:
+	return _was_witnessed
+
+
+## Where the wizard stands with the Oracles. `vault_access` makes them welcome in the vault too.
+## A `wanted` wizard is attacked on sight, which suspends that. Once they are pardoned, every
+## warden still standing calms down.
+func set_reputation_state(wanted: bool, vault_access: bool) -> void:
+	var is_pardoned := _wanted and not wanted
+	_wanted = wanted
+	_welcome = vault_access and not wanted
+	if not is_pardoned:
+		return
+	_hostile = false
+	for warden in _wardens:
+		if warden.angry and warden.state != State.DEFEATED:
+			warden.angry = false
+			warden.forget_path()
+			warden.enter(State.NEUTRAL_PATROL)
 
 
 func is_faction_hostile() -> bool:
@@ -294,9 +386,19 @@ func collect_seal(pos: Vector3, reach := 1.5) -> bool:
 
 
 func set_reveal(amount: float) -> void:
-	if _paints.is_empty():
-		return
-	(_paints.steel as StandardMaterial3D).emission_energy_multiplier = clampf(amount, 0.0, 1.0) * 0.22
+	_reveal = clampf(amount, 0.0, 1.0)
+	for paint in _revealed:
+		paint.emission_energy_multiplier = _reveal * 0.22
+
+
+## True puts the wardens in their sculpted model, false back in the armour built here. Nothing
+## else about them changes. The model is read when it is first asked for.
+func set_art_version(use_v2: bool) -> void:
+	_art_v2 = use_v2
+	if use_v2 and _wardens.any(func(warden: Warden) -> bool: return warden.refined == null):
+		_refine_wardens()
+	for warden in _wardens:
+		_wear(warden, warden.refined if use_v2 else warden.plain)
 
 
 func get_stats() -> Dictionary:
@@ -308,6 +410,7 @@ func get_stats() -> Dictionary:
 	var angry := 0
 	var fallen := 0
 	var seals := 0
+	var snared := 0
 	for warden in _wardens:
 		states.append(State.keys()[warden.state])
 		hp.append(warden.hp)
@@ -317,23 +420,31 @@ func get_stats() -> Dictionary:
 		angry += int(warden.angry and warden.state != State.DEFEATED)
 		fallen += int(warden.state == State.DEFEATED)
 		seals += int(warden.seal.visible)
+		snared += int(warden.snared > 0.0)
 	return {"guards": _wardens.size(), "names": names, "states": states, "hp": hp, "positions": spots,
 		"hostile": angry, "defeated": fallen, "seals": seals, "faction_hostile": _hostile, "warnings": _warnings,
-		"swings": swings, "strikes": _strikes, "thefts": _thefts, "triangles": _count_triangles()}
+		"swings": swings, "strikes": _strikes, "thefts": _thefts, "triangles": _count_triangles(),
+		"snared": snared, "wanted": _wanted, "welcome": _welcome, "art_version": "B" if _art_v2 else "A"}
 
 
 # Behaviour
 
-## How long the player has been inside the vault, and the warnings that brings.
+## How long the player has been inside the vault, and the warnings that brings. Someone welcome
+## gets a greeting instead.
 func _watch_vault(dt: float, player_pos: Vector3, player_floor: int) -> void:
 	_warn_wait = maxf(0.0, _warn_wait - dt)
 	if player_floor != 3 or not _castle.is_in_protected_zone(player_pos):
 		_linger = 0.0
 		_away += dt
 		return
+	if _welcome and not _hostile:
+		_linger = 0.0
+		_away += dt
+		_greet_in_vault(player_pos)
+		return
 	_away = 0.0
 	_linger += dt
-	if _hostile or _linger < LINGER:
+	if _hostile or _wanted or _linger < LINGER:
 		return
 	var speaker: Warden = null
 	for warden in _wardens:
@@ -351,6 +462,23 @@ func _watch_vault(dt: float, player_pos: Vector3, player_floor: int) -> void:
 		_warnings += 1
 
 
+func _greet_in_vault(player_pos: Vector3) -> void:
+	var speaker: Warden = null
+	for warden in _wardens:
+		if warden.state == State.NEUTRAL_PATROL and absf(warden.position.y - player_pos.y) < SAME_LEVEL \
+				and (not speaker or warden.position.distance_to(player_pos) < speaker.position.distance_to(player_pos)):
+			speaker = warden
+	if speaker and speaker.greeted <= 0.0:
+		_greet(speaker)
+
+
+func _greet(warden: Warden) -> void:
+	var lines := WELCOMES if _welcome else GREETINGS
+	_said += 1
+	warden.greeted = GREET_AGAIN
+	_tell("greet", warden.title, lines[_said % lines.size()], warden.position)
+
+
 func _patrol(warden: Warden, dt: float, way: Vector2, near: bool) -> void:
 	# A turned order has no neutral wardens: whoever sees the wizard joins in.
 	if _hostile and near and way.length() < SIGHT * 0.6:
@@ -359,8 +487,7 @@ func _patrol(warden: Warden, dt: float, way: Vector2, near: bool) -> void:
 	if near and way.length() < GREET:
 		warden.turn(dt, way)
 		if warden.greeted <= 0.0 and not _hostile:
-			_said += 1
-			_tell("greet", warden.title, GREETINGS[_said % GREETINGS.size()], warden.position)
+			_greet(warden)
 		warden.greeted = GREET_AGAIN
 		return
 	_walk_round(warden, dt)
@@ -402,6 +529,67 @@ func _attack(warden: Warden, player_pos: Vector3, way: Vector2, near: bool) -> v
 		warden.enter(State.HOSTILE_CHASE)
 
 
+## Knows a wanted face. The first to see it calls it out.
+func _recognize(warden: Warden) -> void:
+	if warden.angry or warden.state == State.DEFEATED:
+		return
+	_turn_hostile(warden)
+	if not _hostile:
+		_hostile = true
+		_tell("hostile", warden.title, "You are wanted by the Oracles! Stand and answer for it!", warden.position)
+
+
+func _wound(warden: Warden, damage: int) -> Dictionary:
+	var provoked := not warden.angry
+	warden.hp -= damage
+	warden.flash = 1.0
+	_say("hit", warden)
+	if warden.hp <= 0:
+		_defeat(warden)
+	_raise_alarm(warden.position, _castle.current_floor_for(warden.position))
+	if provoked:
+		_tell("hostile", warden.title, "You would strike a Warden? To arms!", warden.position)
+	return {"hit": true, "defeated": warden.state == State.DEFEATED, "provoked": provoked,
+		"pos": warden.position + Vector3.UP * 1.1}
+
+
+## A wound that also pushes and breaks a swing.
+func _blow(warden: Warden, damage: int, push: Vector2) -> Dictionary:
+	var interrupted := warden.is_winding_up()
+	var result := _wound(warden, damage)
+	result.interrupted = interrupted
+	if warden.state != State.DEFEATED:
+		warden.shoved = push
+		warden.forget_path()
+		if interrupted:
+			warden.enter(State.HOSTILE_CHASE)
+	return result
+
+
+## Pushed along until the push is spent or something solid ends it.
+func _slide(warden: Warden, dt: float) -> void:
+	var way := warden.shoved.normalized()
+	var left := warden.shoved.length()
+	var budget := minf(SHOVE_SPEED * dt, left)
+	while budget > 1e-5:
+		var stride := minf(SHOVE_STRIDE, budget)
+		var next := warden.at() + way * stride
+		if _is_crowded(warden, next) or not _is_clear(warden.at(), next, warden.position.y):
+			warden.shoved = Vector2.ZERO
+			return
+		warden.position = Vector3(next.x, _ground_at(next.x, next.y, warden.position.y), next.y)
+		budget -= stride
+		left -= stride
+	warden.shoved = way * left if left > 1e-3 else Vector2.ZERO
+
+
+## The wardens a spell at `center` reaches. It doesn't go through walls or floors.
+func _find_within(center: Vector3, radius: float) -> Array[Warden]:
+	return _wardens.filter(func(warden: Warden) -> bool:
+		return warden.state != State.DEFEATED and absf(warden.position.y - center.y) < SAME_LEVEL \
+			and warden.at().distance_to(Vector2(center.x, center.z)) <= radius and _sees(warden, center))
+
+
 ## Turns every warden on that floor or in earshot, and the whole order with them.
 func _raise_alarm(pos: Vector3, floor_idx: int) -> int:
 	_hostile = true
@@ -425,6 +613,8 @@ func _turn_hostile(warden: Warden) -> void:
 
 func _defeat(warden: Warden) -> void:
 	warden.angry = true
+	warden.snared = 0.0
+	warden.shoved = Vector2.ZERO
 	warden.enter(State.DEFEATED)
 	warden.seal.visible = true
 	_say("collapse", warden)
@@ -436,11 +626,12 @@ func _sees(warden: Warden, player_pos: Vector3) -> bool:
 	return _castle.solid_hit(warden.position + up, player_pos + up) >= 1.0
 
 
-func _nearest_warden(pos: Vector3) -> Warden:
+## The nearest warden who can have noticed something there.
+func _find_witness(pos: Vector3, floor_idx: int) -> Warden:
 	var best: Warden = null
 	for warden in _wardens:
-		if warden.state != State.DEFEATED \
-				and (not best or warden.position.distance_to(pos) < best.position.distance_to(pos)):
+		if warden.state != State.DEFEATED and _castle.current_floor_for(warden.position) == floor_idx \
+				and warden.position.distance_to(pos) <= ALARM and (not best or warden.position.distance_to(pos) < best.position.distance_to(pos)):
 			best = warden
 	return best
 
@@ -555,6 +746,8 @@ func _travel(warden: Warden, dt: float, to: Vector2, pace: float) -> bool:
 		# As near as the grid goes. Look again from here.
 		warden.forget_path()
 		return here.distance_to(to) < CELL * 2.0
+	if warden.snared > 0.0:
+		pace *= SNARE_DRAG
 	var way := warden.path[0] - here
 	var far := minf(pace * dt, way.length())
 	var next := here + way.normalized() * far
@@ -618,20 +811,21 @@ func _pose(warden: Warden, blend: float) -> void:
 			arm = -0.9
 			pole = 0.4
 			fall = smoothstep(0.0, 0.55, warden.state_time)
-	warden.arm.rotation.x = lerpf(warden.arm.rotation.x, arm, blend)
-	warden.halberd.rotation.x = lerpf(warden.halberd.rotation.x, pole, blend)
+	var rig := warden.worn
+	rig.arm.rotation.x = lerpf(rig.arm.rotation.x, arm, blend)
+	rig.halberd.rotation.x = lerpf(rig.halberd.rotation.x, pole, blend)
 	warden.model.rotation.x = lerpf(lerpf(warden.model.rotation.x, lean, blend), -PI / 2.0, fall)
 	warden.model.position.y = breath + absf(swing) * 0.05 + fall * 0.22
-	warden.legs[0].rotation.x = swing
-	warden.legs[1].rotation.x = -swing
-	warden.head.rotation.y = 0.12 * sin(warden.clock * 0.6) if warden.speed <= 0.0 and not warden.angry else 0.0
+	rig.legs[0].rotation.x = swing
+	rig.legs[1].rotation.x = -swing
+	rig.head.rotation.y = 0.12 * sin(warden.clock * 0.6) if warden.speed <= 0.0 and not warden.angry else 0.0
 	var glare := FURY if warden.angry else warden.calm_color()
 	if warden.state == State.DEFEATED:
 		glare *= 1.0 - fall
 	warden.visor.albedo_color = warden.visor.albedo_color.lerp(Color(glare.r * 1.6, glare.g * 1.6, glare.b * 1.6), blend)
-	var hurt: Material = _paints.hurt if warden.flash > 0.0 else null
-	for mesh in warden.skin:
-		mesh.material_overlay = hurt
+	var glaze: Material = _paints.hurt if warden.flash > 0.0 else _paints.snare if warden.snared > 0.0 else null
+	for mesh in rig.skin:
+		mesh.material_overlay = glaze
 	if warden.seal.visible:
 		warden.seal.rotation.y = warden.clock * 1.5
 
@@ -652,6 +846,7 @@ func _make_paints() -> void:
 	steel.emission = EMERALD
 	steel.emission_energy_multiplier = 0.0
 	_paints.steel = steel
+	_revealed.append(steel)
 	var cloth := StandardMaterial3D.new()
 	cloth.vertex_color_use_as_albedo = true
 	cloth.vertex_color_is_srgb = true
@@ -669,6 +864,9 @@ func _make_paints() -> void:
 	hurt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	hurt.albedo_color = Color(0.7, 0.6, 0.5)
 	_paints.hurt = hurt
+	var snare := hurt.duplicate() as StandardMaterial3D
+	snare.albedo_color = Color(0.1, 0.45, 0.36)
+	_paints.snare = snare
 
 
 ## Every part once, facing +Z, for all wardens to share.
@@ -785,27 +983,100 @@ func _dress(warden: Warden) -> void:
 	warden.model = _joint(warden, "Model", Vector3.ZERO)
 	if warden.elite:
 		warden.model.scale = Vector3.ONE * 1.08
-	_skin(warden, warden.model, _meshes[kind + "_steel"], _paints.steel)
-	_skin(warden, warden.model, _meshes[kind + "_cloth"], _paints.cloth)
+	var rig := Rig.new()
+	rig.root = _joint(warden.model, "VersionA", Vector3.ZERO)
+	_skin(rig, rig.root, _meshes[kind + "_steel"], _paints.steel)
+	_skin(rig, rig.root, _meshes[kind + "_cloth"], _paints.cloth)
 	for side: float in [-1.0, 1.0]:
-		var leg := _joint(warden.model, "Leg", Vector3(0.105 * side, 0.755, 0.0))
-		_skin(warden, leg, _meshes.leg, _paints.steel)
-		warden.legs.append(leg)
-	warden.head = _joint(warden.model, "Head", Vector3(0.0, 1.31, 0.0))
-	_skin(warden, warden.head, _meshes[kind + "_helm"], _paints.steel)
-	_skin(warden, warden.head, _meshes[kind + "_crest"], _paints.cloth)
-	var slit := _skin(warden, warden.head, _meshes.visor, warden.visor)
+		var leg := _joint(rig.root, "Leg", Vector3(0.105 * side, 0.755, 0.0))
+		_skin(rig, leg, _meshes.leg, _paints.steel)
+		rig.legs.append(leg)
+	rig.head = _joint(rig.root, "Head", Vector3(0.0, 1.31, 0.0))
+	_skin(rig, rig.head, _meshes[kind + "_helm"], _paints.steel)
+	_skin(rig, rig.head, _meshes[kind + "_crest"], _paints.cloth)
+	var slit := _skin(rig, rig.head, _meshes.visor, warden.visor)
 	slit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	warden.arm = _joint(warden.model, "Arm", Vector3(-0.30, 1.16, 0.0))
-	_skin(warden, warden.arm, _meshes.arm, _paints.steel)
-	warden.halberd = _joint(warden.arm, "Halberd", Vector3(0.0, -0.30, 0.28))
-	_skin(warden, warden.halberd, _meshes[kind + "_halberd"], _paints.steel)
+	rig.arm = _joint(rig.root, "Arm", Vector3(-0.30, 1.16, 0.0))
+	_skin(rig, rig.arm, _meshes.arm, _paints.steel)
+	rig.halberd = _joint(rig.arm, "Halberd", Vector3(0.0, -0.30, 0.28))
+	_skin(rig, rig.halberd, _meshes[kind + "_halberd"], _paints.steel)
+	warden.plain = rig
+	warden.worn = rig
 	warden.seal = _joint(warden, "Seal", Vector3(0.0, 0.55, 0.5))
 	var seal := MeshInstance3D.new()
 	seal.mesh = _meshes.seal
 	seal.material_override = _paints.glow
 	seal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	warden.seal.add_child(seal)
+
+
+## Gives every warden the sculpted model, hidden for now. If it can't be read they keep the
+## armour they have.
+func _refine_wardens() -> void:
+	var model := Loader.load_scene(REFINED_MODEL)
+	if model == null:
+		return
+	# The parts lie side by side in the file. What moves together has to hang together.
+	_hang(model, "VisorGlow", "Head")
+	_hang(model, "Halberd", "ArmR")
+	var copies := {}
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for k in mesh.mesh.get_surface_count():
+			var painted := mesh.mesh.surface_get_material(k) as StandardMaterial3D
+			if painted.emission_enabled:
+				continue
+			if not copies.has(painted):
+				var paint := painted.duplicate() as StandardMaterial3D
+				paint.emission_enabled = true
+				paint.emission = EMERALD
+				copies[painted] = paint
+				_revealed.append(paint)
+			mesh.set_surface_override_material(k, copies[painted])
+	for warden in _wardens:
+		if warden.refined != null:
+			continue
+		var rig := Rig.new()
+		rig.root = model.duplicate()
+		rig.root.name = "VersionB"
+		rig.root.visible = false
+		warden.model.add_child(rig.root)
+		rig.legs = [rig.root.find_child("LegR", true, false), rig.root.find_child("LegL", true, false)]
+		rig.head = rig.root.find_child("Head", true, false)
+		rig.arm = rig.root.find_child("ArmR", true, false)
+		rig.halberd = rig.root.find_child("Halberd", true, false)
+		rig.skin.assign(rig.root.find_children("*", "MeshInstance3D", true, false))
+		var slit := rig.root.find_child("VisorGlow", true, false) as MeshInstance3D
+		slit.material_override = warden.visor
+		slit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		warden.refined = rig
+	model.free()
+	set_reveal(_reveal)
+
+
+## Moves a part under another without moving it in space. Both have the same parent.
+static func _hang(model: Node3D, title: String, under: String) -> void:
+	var part := model.find_child(title, true, false) as Node3D
+	var holder := model.find_child(under, true, false) as Node3D
+	var place := holder.transform.affine_inverse() * part.transform
+	part.owner = null
+	part.get_parent().remove_child(part)
+	holder.add_child(part)
+	part.transform = place
+
+
+## Changes its look in the middle of whatever it is doing.
+func _wear(warden: Warden, rig: Rig) -> void:
+	var old := warden.worn
+	if rig == null or rig == old:
+		return
+	rig.arm.rotation = old.arm.rotation
+	rig.halberd.rotation = old.halberd.rotation
+	for mesh in old.skin:
+		mesh.material_overlay = null
+	old.root.visible = false
+	rig.root.visible = true
+	warden.worn = rig
+	_pose(warden, 0.0)
 
 
 func _joint(parent: Node3D, title: String, at: Vector3) -> Node3D:
@@ -816,18 +1087,18 @@ func _joint(parent: Node3D, title: String, at: Vector3) -> Node3D:
 	return node
 
 
-func _skin(warden: Warden, parent: Node3D, mesh: Mesh, paint: Material) -> MeshInstance3D:
+func _skin(rig: Rig, parent: Node3D, mesh: Mesh, paint: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = paint
 	parent.add_child(node)
-	warden.skin.append(node)
+	rig.skin.append(node)
 	return node
 
 
 func _count_triangles() -> int:
 	var count := 0
 	for warden in _wardens:
-		for node in warden.skin:
+		for node in warden.plain.skin:
 			count += (node.mesh as ArrayMesh).surface_get_array_index_len(0) / 3
 	return count

@@ -41,6 +41,7 @@ const PROMPT_WIDTH := 330.0
 const PROMPT_FONT := 14
 const PULSE_RATE := 1.6             ## per second
 const LOW_MANA_NOTE := 1.4          ## the flash alone is too short to read
+const LONG_WAIT := 0.7              ## a cooldown worth telling of
 const TOAST_WIDTH := 244.0
 const TOAST_LIFE := 3.2
 const PAGE_WIDTH := 330.0           ## of a toast long enough to read
@@ -67,6 +68,7 @@ const EXPEDITION_CONTROLS: Array[Array] = [
 	["B / ~", "Reveal", ANY], ["4", "Switch Spell", ANY],
 	["5 / Ctrl", "Arcane Shield", ANY], ["F (Hold)", "Siphon / Loot / Extract", ANY],
 	["N", "Music Style", ANY], ["F5-F8", "Outer Regions", ANY],
+	["K / MMB", "Staff Thrust", ANY], ["U", "Art A/B", ANY],
 ]
 
 var perspective := Perspective.DIORAMA
@@ -89,6 +91,7 @@ var mana_bar: Meter
 var spell_pill: Label
 var aegis_pill: Label
 var satchel_pill: Label
+var standing_pill: Label            ## with the Oracles, and what the Safe Pocket holds
 var prompt_panel: Panel
 var prompt_text: Label
 var prompt_bar: Meter
@@ -121,7 +124,8 @@ var _threat := false
 var _vitals := {
 	"health": 100.0, "max_health": 100.0, "stamina": 100.0, "max_stamina": 100.0, "mana": 100.0, "max_mana": 100.0,
 	"exhausted": false, "spell": Vitals.SPELLS[0], "can_afford_spell": true, "shield_active": false,
-	"shield_timer": 0.0, "shield_cooldown": 0.0, "low_mana_flash": 0.0, "hurt_flash": 0.0,
+	"shield_timer": 0.0, "shield_cooldown": 0.0, "shield_cost": Vitals.SHIELD_COST, "spell_cooldown": 0.0,
+	"low_mana_flash": 0.0, "hurt_flash": 0.0,
 }
 
 
@@ -297,6 +301,7 @@ func _init() -> void:
 	set_reveal(0.0)
 	update_vitals({})
 	update_satchel_badge(0, 10, 0.0, 16.0, 0)
+	update_standing({}, 0, 1)
 
 
 func _ready() -> void:
@@ -401,9 +406,12 @@ func update_vitals(vitals_stats: Dictionary) -> void:
 	if _vitals.low_mana_flash > 0.0:
 		_low_mana = LOW_MANA_NOTE
 
-	spell_pill.text = "[4] %s · %d MP" % [_vitals.spell.name, roundi(_vitals.spell.cost)]
+	# The wait for a bolt is too short to read.
+	var is_waiting: bool = _vitals.spell_cooldown >= LONG_WAIT
+	spell_pill.text = "[4] %s · %s" % [_vitals.spell.name,
+		"CD %.1fs" % _vitals.spell_cooldown if is_waiting else "%d MP" % roundi(_vitals.spell.cost)]
 	spell_pill.add_theme_color_override("font_color", (_vitals.spell.color as Color).lerp(IVORY, 0.25))
-	spell_pill.modulate.a = 1.0 if _vitals.can_afford_spell else UNUSED
+	spell_pill.modulate.a = 1.0 if _vitals.can_afford_spell and not is_waiting else UNUSED
 	var state := "Ready"
 	var is_ready := false
 	if _vitals.shield_active:
@@ -411,7 +419,7 @@ func update_vitals(vitals_stats: Dictionary) -> void:
 	elif _vitals.shield_cooldown > 0.0:
 		state = "CD %.1fs" % _vitals.shield_cooldown
 	else:
-		is_ready = _vitals.mana >= Vitals.SHIELD_COST
+		is_ready = _vitals.mana >= _vitals.shield_cost
 	aegis_pill.text = "[5] Aegis · " + state
 	aegis_pill.add_theme_color_override("font_color", Vitals.AEGIS_GOLD if _vitals.shield_active else IVORY)
 	aegis_pill.modulate.a = 1.0 if is_ready or _vitals.shield_active else UNUSED
@@ -424,8 +432,18 @@ func update_satchel_badge(used_slots: int, max_slots: int, weight: float, max_we
 	satchel_pill.add_theme_color_override("font_color", AMBER if is_full else IVORY)
 
 
+## Takes CozyReputation.get_rank(). While the wizard is wanted, the price on their head stands
+## where the rank would.
+func update_standing(rank: Dictionary, safe_used: int, safe_slots: int) -> void:
+	var is_wanted: bool = rank.get("wanted", false)
+	var standing := "WANTED %d g" % rank.get("bounty_gold", 0) if is_wanted \
+		else "%s %d" % [rank.get("name", "Outsider"), rank.get("standing", 0)]
+	standing_pill.text = "Oracles: %s · Safe Pocket: %d/%d" % [standing, safe_used, safe_slots]
+	standing_pill.add_theme_color_override("font_color", CRIMSON.lerp(IVORY, 0.35) if is_wanted else IVORY)
+
+
 ## What F would do here, from get_nearest_prompt() of the crystals or the loot, or of kind
-## "forage" or "lore" with a title and a `detail` to show under it. {} hides it.
+## "forage", "lore", "hub" or "burrow" with a title and a `detail` to show under it. {} hides it.
 ## Danger only shows at the waystone, where it matters.
 func set_prompt(prompt: Dictionary, threat_nearby := false) -> void:
 	prompt_panel.visible = not prompt.is_empty() and not summary_panel.visible
@@ -446,13 +464,18 @@ func set_prompt(prompt: Dictionary, threat_nearby := false) -> void:
 			what = "Pick " + title
 		"lore":
 			what = "Read " + title
+		"hub":
+			what = "Open " + title
+		"burrow":
+			what = "Recover Stolen Loot from " + title
 	var color: Color = prompt.get("color", CYAN)
 	var edge := color
 	var rarity: String = prompt.get("rarity", "")
 	if Economy.RARITIES.has(rarity):
 		edge = Economy.RARITIES[rarity].color
 		what += " (%s)" % Economy.RARITIES[rarity].label
-	prompt_text.text = "[Hold F] " + what
+	# A workshop opens at a tap.
+	prompt_text.text = ("[F] " if kind == "hub" else "[Hold F] ") + what
 	prompt_text.add_theme_color_override("font_color", edge.lerp(IVORY, 0.35))
 	_prompt_box.border_color = edge
 
@@ -755,8 +778,10 @@ func _make_vitals() -> void:
 	satchel_pill = _make_pill("")
 	magic.add_child(spell_pill)
 	magic.add_child(aegis_pill)
+	standing_pill = _make_pill("")
 	stack.add_child(satchel_pill)
-	for pill: Label in [spell_pill, aegis_pill, satchel_pill]:
+	stack.add_child(standing_pill)
+	for pill: Label in [spell_pill, aegis_pill, satchel_pill, standing_pill]:
 		(pill.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = PILL
 		# A timer that ticks down must not nudge the panel about.
 		pill.clip_text = true

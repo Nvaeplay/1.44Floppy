@@ -7,6 +7,13 @@ extends Node3D
 ## fragments glow by themselves: there are no lights here.
 
 const Mats := preload("res://province/scripts/province_materials.gd")
+const Glb := preload("res://diorama/scripts/glb_loader.gd")
+const Pal := preload("res://diorama/scripts/diorama_palette.gd")
+
+## Version B: one painted formation, its shards in every rarity's own colours.
+const FORMATION_MODEL := "res://cozy_lab/assets/models_v2/crystal_formation_v2.glb"
+const FORMATION_TALL := 1.8         ## of the model, scaled to what version A of a kind measures
+const FORMATION_CORE := 0.16        ## shards this near the middle count as core
 
 const REACH := 2.9
 const COLLECT_REACH := 1.6
@@ -67,7 +74,7 @@ const SHAPES := {
 ## `sure` slots always hold their kind, so every run has all five. At a `seat` a formation
 ## of the old scenery stands: this one takes its place, so what is solid there is no obstacle.
 const SLOTS: Array[Dictionary] = [
-	{"id": "sanctuary_trail", "region": "sanctuary", "at": Vector2(11.3, 8.0), "kind": "miststone", "sure": true, "seat": true},
+	{"id": "sanctuary_trail", "region": "sanctuary", "at": Vector2(11.6, 11.8), "kind": "miststone", "sure": true, "seat": true},
 	{"id": "sanctuary_bridge", "region": "sanctuary", "at": Vector2(3.7, 12.6), "kind": "miststone", "sure": false, "seat": true},
 	{"id": "sanctuary_garden", "region": "sanctuary", "at": Vector2(15.6, 13.2), "kind": "miststone", "sure": false, "seat": true},
 	{"id": "hollow_rim", "region": "root_hollow", "at": Vector2(-16.6, -8.8), "kind": "verdant_shard", "sure": true, "seat": true},
@@ -110,6 +117,9 @@ uniform float crack : hint_range(0.0, 1.0) = 0.0;
 uniform float reveal : hint_range(0.0, 1.0) = 0.0;
 uniform float clock = 0.0;
 uniform float phase = 0.0;
+// The painted detail of version B, read at UV2. It only lightens and darkens.
+uniform sampler2D grain : source_color, filter_nearest, hint_default_white;
+uniform float grained : hint_range(0.0, 1.0) = 0.0;
 
 const vec3 PHOSPHOR = vec3(0.0160, 0.4793, 0.1470); // #22B86B
 const vec3 VOID = vec3(0.0060, 0.0020, 0.0140);
@@ -156,6 +166,8 @@ void fragment() {
 	float pale = max(step(0.72, tone), step(0.74, 1.0 - facing) * (1.0 - COLOR.g));
 	vec3 paint = mix(mix(hue * hue * 0.45, hue, mid), mix(hue, vec3(1.0), 0.5), pale);
 	paint = mix(paint, VOID, COLOR.g * smoothstep(0.35, 0.85, 1.0 - facing));
+
+	paint *= mix(1.0, 0.62 + 1.05 * dot(texture(grain, UV2).rgb, vec3(0.2126, 0.7152, 0.0722)), grained);
 
 	vec2 split = seams(UV * vec2(9.0, 6.5) + COLOR.b * 17.0);
 	float broken = step(split.y, crack * 1.15) * (1.0 - step(0.03 + 0.13 * crack, split.x)) * step(0.001, crack);
@@ -226,6 +238,7 @@ var reveal := 0.0
 var height_3d_fn := Callable()
 var walkable_3d_fn := Callable()
 var blocked_3d_fn := Callable()
+var art_v2 := true                  ## version B, the painted formation, or version A, built here
 
 var _extra_anchors: Array = []
 var _ground := Callable()
@@ -238,9 +251,12 @@ var _must_let_go := false           ## after an interruption or a shatter F must
 var _next_drop := 0
 var _clock := 0.0
 var _rng := RandomNumberGenerator.new()
+var _stone_paint: ShaderMaterial    ## of the rock under version B
 
 static var _shaders := {}
 static var _meshes := {}
+static var _model := {}             ## version B as read, see _read_model()
+static var _has_read := false
 
 
 ## Points, facet normals, uvs and colours of a mesh under construction.
@@ -248,6 +264,7 @@ class Facets:
 	var pts := PackedVector3Array()
 	var nrm := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()    ## for painted facets only
 	var ink := PackedColorArray()
 
 	func facet(a: Vector3, b: Vector3, c: Vector3, ua: Vector2, ub: Vector2, uc: Vector2, color: Color) -> void:
@@ -316,6 +333,8 @@ class Facets:
 		arrays[Mesh.ARRAY_NORMAL] = nrm
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_COLOR] = ink
+		if not uv2s.is_empty():
+			arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		return mesh
@@ -339,6 +358,7 @@ class Crystal extends Node3D:
 	var glow := 1.0
 	var shards: MeshInstance3D
 	var stump: MeshInstance3D
+	var rock: MeshInstance3D            ## of version B, on top of the footing
 	var ink: ShaderMaterial
 	var tall := 1.0
 
@@ -619,9 +639,12 @@ func _grow(slot: Dictionary, kind: String) -> void:
 	crystal.stump.visible = false
 	var footing := _piece("Footing", _formation("footing", false), Mats.get_material("PM_AmethystStone"))
 	footing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for piece: Node in [footing, crystal.shards, crystal.stump]:
+	crystal.rock = _piece("Rock", null, null)
+	crystal.rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for piece: Node in [footing, crystal.shards, crystal.stump, crystal.rock]:
 		crystal.add_child(piece)
 	crystal.tall = crystal.shards.mesh.get_aabb().end.y
+	_dress(crystal)
 	add_child(crystal)
 	crystals.append(crystal)
 
@@ -633,8 +656,10 @@ func _grow(slot: Dictionary, kind: String) -> void:
 ## on_event_fn(event, tier, pos) hears siphon_start, crack, shatter, pickup and full.
 ## on_pickup_fn(item_id, qty, rarity, pos) says how it went: false or 0 for a full satchel,
 ## a smaller number for a part of it; anything else, or nothing, for taken.
+## `siphon_speed_mult` is how much faster the staff's focus drains: 1.25 takes a fifth less
+## time for the same mana.
 func step(dt: float, player_pos: Vector3, staff_crystal_pos: Vector3, hold_interact: bool, interrupted: bool,
-		vitals: Object = null, on_event_fn := Callable(), on_pickup_fn := Callable()) -> Dictionary:
+		vitals: Object = null, on_event_fn := Callable(), on_pickup_fn := Callable(), siphon_speed_mult := 1.0) -> Dictionary:
 	if not hold_interact:
 		_must_let_go = false
 	elif interrupted:
@@ -650,7 +675,7 @@ func step(dt: float, player_pos: Vector3, staff_crystal_pos: Vector3, hold_inter
 	var gained := 0.0
 	var shattered := false
 	if target != null:
-		gained = _drain(dt, target, vitals, on_event_fn)
+		gained = _drain(dt * maxf(siphon_speed_mult, 0.0), target, vitals, on_event_fn)
 		shattered = target.spent
 		if shattered:
 			_siphoned = null
@@ -952,6 +977,94 @@ static func _formation(kind: String, broken: bool) -> ArrayMesh:
 	return _meshes[key]
 
 
+## Version B gives every crystal the painted formation, version A the shards built here. Its
+## state, colours and size stay, whichever it wears.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	for crystal in crystals:
+		_dress(crystal)
+
+
+## Without the model everything keeps version A.
+func _dress(crystal: Crystal) -> void:
+	var painted := art_v2 and not _read_model().is_empty()
+	crystal.shards.mesh = _painted_formation(crystal.kind, false) if painted else _formation(crystal.kind, false)
+	crystal.stump.mesh = _painted_formation(crystal.kind, true) if painted else _formation(crystal.kind, true)
+	crystal.rock.visible = painted
+	crystal.ink.set_shader_parameter("grained", 1.0 if painted else 0.0)
+	if painted:
+		if _stone_paint == null:
+			_stone_paint = Pal.make_surface_mat("", Color.WHITE, Vector3.ONE, 0.0, 0.0, 0.0)
+			_stone_paint.set_shader_parameter("albedo_tex", _model.rock_picture)
+			_stone_paint.set_shader_parameter("reveal", reveal)
+		crystal.ink.set_shader_parameter("grain", _model.picture)
+		crystal.rock.mesh = _model.rock
+		crystal.rock.material_override = _stone_paint
+		crystal.rock.scale = _painted_size(crystal.kind)
+
+
+## The model's meshes and pictures, or {} if it could not be read.
+static func _read_model() -> Dictionary:
+	if _has_read:
+		return _model
+	_has_read = true
+	var scene := Glb.load_scene(FORMATION_MODEL)
+	if scene == null:
+		return _model
+	var shards := scene.find_child("CrystalShards", true, false) as MeshInstance3D
+	var rock := scene.find_child("StoneBase", true, false) as MeshInstance3D
+	if shards != null and rock != null:
+		_model = {"shards": shards.mesh, "picture": _picture(shards.mesh), "rock": rock.mesh, "rock_picture": _picture(rock.mesh)}
+	else:
+		push_error("%s has no CrystalShards or no StoneBase" % FORMATION_MODEL)
+	scene.free()
+	return _model
+
+
+static func _picture(mesh: Mesh) -> Texture2D:
+	return (mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture
+
+
+## As tall as version A of this kind, and for the low ones a little stouter than that asks.
+static func _painted_size(kind: String) -> Vector3:
+	var high := _formation(kind, false).get_aabb().end.y / FORMATION_TALL
+	var wide := lerpf(high, 1.0, 0.4)
+	return Vector3(wide, high, wide)
+
+
+## The model's shards with what the crystal shader asks for. What is left of them after a
+## shatter is the same shards, short enough to end just above their rock.
+static func _painted_formation(kind: String, broken: bool) -> ArrayMesh:
+	var key := kind + ("/painted_stump" if broken else "/painted")
+	if _meshes.has(key):
+		return _meshes[key]
+	var size := _painted_size(kind) * (Vector3(0.7, 0.35, 0.7) if broken else Vector3.ONE)
+	var from: Array = _model.shards.surface_get_arrays(0)
+	var spots: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
+	var picks: PackedInt32Array = from[Mesh.ARRAY_INDEX]
+	var g := Facets.new()
+	for t in range(0, picks.size(), 3):
+		var raw: Array[Vector3] = [spots[picks[t]], spots[picks[t + 1]], spots[picks[t + 2]]]
+		var a := raw[0] * size
+		var b := raw[1] * size
+		var c := raw[2] * size
+		var n := (c - a).cross(b - a).normalized()
+		if n == Vector3.ZERO:
+			continue
+		var side := Vector3.UP.cross(n)
+		side = side.normalized() if side.length() > 0.01 else Vector3.RIGHT
+		var up := n.cross(side)
+		var middle := (raw[0] + raw[1] + raw[2]) / 3.0
+		var is_core := Vector2(middle.x, middle.z).length() < FORMATION_CORE
+		# Set apart by the way they face, so that the two halves of a facet stay alike.
+		var color := Color(1.0 if is_core else 0.0, CRYSTALS[kind].rim, fposmod(snappedf(n.x, 0.1) * 1.7 + snappedf(n.z, 0.1) * 2.9, 1.0))
+		g.facet(a, b, c, Vector2(a.dot(side), a.dot(up)), Vector2(b.dot(side), b.dot(up)), Vector2(c.dot(side), c.dot(up)), color)
+		for k in 3:
+			g.uv2s.append(from[Mesh.ARRAY_TEX_UV][picks[t + k]])
+	_meshes[key] = g.to_mesh()
+	return _meshes[key]
+
+
 func _shown(color: Color) -> Color:
 	return color.lerp(PHOSPHOR_LIGHT, reveal * 0.8)
 
@@ -959,6 +1072,8 @@ func _shown(color: Color) -> Color:
 func set_reveal(amount: float) -> void:
 	reveal = clampf(amount, 0.0, 1.0)
 	Mats.get_material("PM_AmethystStone").set_shader_parameter("reveal", reveal)
+	if _stone_paint != null:
+		_stone_paint.set_shader_parameter("reveal", reveal)
 	for crystal in crystals:
 		crystal.ink.set_shader_parameter("reveal", reveal)
 	for drop in drops:
@@ -993,4 +1108,5 @@ func get_stats() -> Dictionary:
 		"seed": expedition_seed, "crystals": crystals.size(), "live": live, "spent": crystals.size() - live,
 		"by_rarity": by_rarity, "by_region": by_region, "drops": drops.size(), "bursts": bursts.size(),
 		"siphoning": _siphoned.node_id if _siphoned != null else "",
+		"art_version": "B" if art_v2 else "A",
 	}

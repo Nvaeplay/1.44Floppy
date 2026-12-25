@@ -4,7 +4,8 @@ extends Node3D
 ## down for a while. Goblins grab their relic and run.
 ##
 ## The expanded world has two more skeletons and three kinds of goblin. Scavengers rummage
-## and run, thieves pick the satchel and must be caught, and raiders hunt in pairs.
+## and run, thieves pick the satchel and must be caught, and raiders hunt in pairs. The goblins
+## have two sets of models, which set_art_version() swaps on the spot.
 ##
 ## Knows the world only through the callables given to setup(). What it does to the world
 ## goes out through the on_*_fn callables, and any of them may be left empty. Keep this node
@@ -14,6 +15,13 @@ extends Node3D
 const SKELETON_MODEL := "res://diorama/assets/lookdev_v2/skeleton_stylized.glb"
 const GOBLIN_MODEL := "res://province/assets/models/root_goblin.glb"
 const MODEL_FPS := 24.0
+## The goblins' second look, by archetype. Same bones and clips, with what each kind wears
+## already on it.
+const REFINED_MODELS := {
+	"scavenger": "res://cozy_lab/assets/models_v2/goblin_scavenger_v2.glb",
+	"thief": "res://cozy_lab/assets/models_v2/goblin_thief_v2.glb",
+	"aggressive": "res://cozy_lab/assets/models_v2/goblin_aggressive_v2.glb",
+}
 
 ## `watch` is the spot a skeleton looks at while it rests at either end of its beat.
 const PATROLS: Array[Dictionary] = [
@@ -53,10 +61,14 @@ const STEP_UP := 0.45               ## a taller step than this is a wall or a dr
 const HIT_SLACK := 0.00002          ## for Vector3 rounding
 const SAME_LEVEL := 1.6
 const SWING_DAMAGE := 18.0
+const SNARE_DRAG := 0.15            ## how much of its speed a snared creature keeps
+const SHOVE_SPEED := 12.0
+const SHOVE_STRIDE := 0.16          ## short enough not to be pushed through a post
 
 const EMERALD := Color("22b86b")
 const FLASH_ICE := Color("8cf0ff")
 const FLASH_GOLD := Color("fff2ba")
+const SNARE_INK := Color(0.1, 0.45, 0.36) ## added to the colours underneath
 const GLINT_AMBER := Color("ffcf58")
 const GLINT_LILAC := Color("d394ff")
 const BODY_REVEALED := Color(0.76, 1.0, 0.87)
@@ -81,6 +93,7 @@ var guards: Array[Guard] = []
 var goblins: Array[Goblin] = []
 var creatures: Array[Creature] = [] ## all of the above
 var reveal := 0.0
+var art_v2 := false
 var on_sound_fn := Callable()       ## (event, kind, pos), as CozyAudio.play_creature_event() takes it
 var on_player_hit_fn := Callable()  ## (damage, from_pos), when a swing lands
 var on_pickpocket_start_fn := Callable() ## (goblin_pos), as a thief reaches for the satchel
@@ -88,7 +101,11 @@ var on_pickpocket_start_fn := Callable() ## (goblin_pos), as a thief reaches for
 ## answers with it, or with {} when there is nothing to take.
 var on_pickpocket_steal_fn := Callable()
 var on_loot_recovered_fn := Callable() ## (item, pos), with the very item that was taken
-## (kind, msg, pos). `kind` is pickpocket, pickpocket_empty, loot_recover, loot_lost or war_cry.
+## (region, item, pos), as a thief gets away. The item is in its burrow from then on. Left empty,
+## the item is lost.
+var on_loot_stashed_fn := Callable()
+## (kind, msg, pos). `kind` is thief_tug, pickpocket, pickpocket_empty, loot_recover, loot_lost or
+## war_cry.
 var on_alert_fn := Callable()
 
 var _ground := Callable()
@@ -96,6 +113,7 @@ var _walkable := Callable()
 var _blocked := Callable()
 var _quarry := Quarry.new()
 var _skins: Dictionary[StandardMaterial3D, Color] = {} ## and the colour each has unrevealed
+var _snare_ink := _make_glare(SNARE_INK)
 
 
 ## What the creatures know of the wizard.
@@ -104,6 +122,16 @@ class Quarry extends RefCounted:
 	var facing := Vector2(0.0, -1.0)
 	var pack := Vector3.ZERO
 	var is_vulnerable := false
+
+
+## One of a goblin's two looks, with everything that has to change along with it.
+class Rig extends RefCounted:
+	var model: Node3D
+	var body: MeshInstance3D
+	var clips: AnimationPlayer
+	var skeleton: Skeleton3D
+	var relic: MeshInstance3D
+	var sack: Node3D                    ## only a thief has one
 
 
 ## What both kinds share: a place in a pocket, a rig posed by hand and a flinch.
@@ -130,6 +158,9 @@ class Creature extends Node3D:
 	var skeleton: Skeleton3D
 	var glare: StandardMaterial3D       ## laid over the body for a hit
 	var flash := 0.0
+	var snare_ink: StandardMaterial3D   ## and for a snare
+	var snared := 0.0                   ## seconds left
+	var shoved := Vector2.ZERO          ## metres it has yet to be pushed
 
 	var _pose_clock := 0.0
 
@@ -170,6 +201,30 @@ class Creature extends Node3D:
 		pass
 
 
+	## A hit that also pushes and breaks a windup. Answers whether there was one to break.
+	func take_blow(damage: int, push: Vector2) -> bool:
+		var was_winding_up := is_winding_up()
+		take_hit(damage)
+		shoved = push
+		if is_winding_up():
+			_break_off()
+		return was_winding_up
+
+
+	## About to strike or steal.
+	func is_winding_up() -> bool:
+		return false
+
+
+	func _break_off() -> void:
+		pass
+
+
+	## The part of its speed that a snare leaves it.
+	func drag() -> float:
+		return SNARE_DRAG if snared > 0.0 else 1.0
+
+
 	func go_home() -> void:
 		pass
 
@@ -183,16 +238,41 @@ class Creature extends Node3D:
 		body.material_overlay = glare
 
 
-	## The end of every step(): the flinch wears off and the pose changes when it is due.
+	## The end of every step(): flinch and snare wear off and the pose changes when it is due.
 	func _settle(dt: float) -> void:
+		if shoved != Vector2.ZERO:
+			_slide(dt)
 		flash = maxf(0.0, flash - dt)
+		snared = snared - dt if snared - dt > 1e-5 else 0.0
 		if flash <= 1e-5:
-			body.material_overlay = null
+			body.material_overlay = snare_ink if snared > 0.0 else null
 		model.position.z = -RECOIL * sin(PI * flash / FLASH_TIME)
 		_pose_clock += dt * POSE_FPS
 		if _pose_clock >= 1.0 - 1e-4:
 			_pose_clock = maxf(0.0, _pose_clock - 1.0) if _pose_clock < 2.0 else 0.0
 			_pose()
+
+
+	## Pushed along until the push is spent or something solid ends it.
+	func _slide(dt: float) -> void:
+		var way := shoved.normalized()
+		var left := shoved.length()
+		var budget := minf(SHOVE_SPEED * dt, left)
+		while budget > 1e-5:
+			var stride := minf(SHOVE_STRIDE, budget)
+			if not _nudge(at() + way * stride):
+				shoved = Vector2.ZERO
+				return
+			budget -= stride
+			left -= stride
+		shoved = way * left if left > 1e-3 else Vector2.ZERO
+
+
+	func _nudge(spot: Vector2) -> bool:
+		if not clear_fn.call(self, at(), spot):
+			return false
+		_stand(spot)
+		return true
 
 
 	## A new state is answered now, not at the next pose.
@@ -277,11 +357,21 @@ class Guard extends Creature:
 		return state in [CHASE, TELEGRAPH, ATTACK]
 
 
+	func is_winding_up() -> bool:
+		return state == TELEGRAPH or (state == ATTACK and not _struck)
+
+
+	func _break_off() -> void:
+		_enter(CHASE)
+
+
 	## Back at the post, whole and at rest.
 	func go_home() -> void:
 		beat = [open_fn.call(self, post.from), open_fn.call(self, post.to)]
 		hp = MAX_HP
 		flash = 0.0
+		snared = 0.0
+		shoved = Vector2.ZERO
 		body.material_overlay = null
 		model.position = Vector3.ZERO
 		_rise = 0.0
@@ -302,7 +392,7 @@ class Guard extends Creature:
 		var gap := way.length()
 		if _rise > 0.0:
 			_rise = maxf(0.0, _rise - dt)
-		else:
+		elif shoved == Vector2.ZERO:
 			match state:
 				PATROL:
 					if gap <= AGGRO and _is_near_beat(player):
@@ -355,6 +445,7 @@ class Guard extends Creature:
 		elif next == ATTACK:
 			say_fn.call("attack", self)
 		elif next == COLLAPSED:
+			snared = 0.0
 			say_fn.call("collapse", self)
 
 
@@ -390,6 +481,7 @@ class Guard extends Creature:
 
 	## A step that way, or aside if something stands there.
 	func _walk(dt: float, way: Vector2, far: float) -> void:
+		far *= drag()
 		for dodge in DODGES:
 			var turned := way.rotated(dodge * _side)
 			var next := at() + turned * far
@@ -461,6 +553,8 @@ class Goblin extends Creature:
 	var home := Vector2.ZERO
 	var relic: MeshInstance3D
 	var glints: Array[Glint] = []
+	var plain: Rig                      ## Version A
+	var refined: Rig                    ## Version B, null until it is first asked for
 	var burrowed := false
 	var rng := RandomNumberGenerator.new()
 
@@ -484,6 +578,8 @@ class Goblin extends Creature:
 		_returning = false
 		burrowed = false
 		flash = 0.0
+		snared = 0.0
+		shoved = Vector2.ZERO
 		body.material_overlay = null
 		model.visible = true
 		model.scale = Vector3.ONE * build
@@ -537,9 +633,40 @@ class Goblin extends Creature:
 		_enter(STARTLED_DROP)
 
 
+	## Changes its look in the middle of whatever it is doing.
+	func wear(rig: Rig) -> void:
+		if rig == null or rig.model == model:
+			return
+		rig.model.transform = model.transform
+		rig.model.visible = model.visible
+		rig.body.material_overlay = body.material_overlay
+		model.visible = false
+		model = rig.model
+		body = rig.body
+		clips = rig.clips
+		skeleton = rig.skeleton
+		relic = rig.relic
+		_show_loot()
+		_pose()
+
+
+	## Only what it has in its hands or on its back is to be seen.
+	func _show_loot() -> void:
+		relic.visible = state == SCURRY_FLEE
+
+
 	## What it does first at its nest.
 	func _begin() -> void:
 		_enter(STUMP_CROUCH)
+
+
+	## Stays within its leash, and remembers the way it was pushed.
+	func _nudge(spot: Vector2) -> bool:
+		var from := at()
+		if spot.distance_to(home) > leash or not super(spot):
+			return false
+		_route.append(from)
+		return true
 
 
 	## Shrinks into the ground.
@@ -558,13 +685,15 @@ class Goblin extends Creature:
 
 
 	func _enter(next: int) -> void:
-		relic.visible = next == SCURRY_FLEE
 		if next == STUMP_CROUCH:
 			_duration = rng.randf_range(3.5, 5.5)
 		elif next == RUMMAGE:
 			_duration = rng.randf_range(2.2, 3.4)
 			say_fn.call("goblin_rummage", self)
+		elif next == STARTLED_DROP:
+			snared = 0.0
 		super(next)
+		_show_loot()
 
 
 	func _pose() -> void:
@@ -581,7 +710,7 @@ class Goblin extends Creature:
 
 
 	func _tempo() -> float:
-		return RETURN_SPEED / FLEE_SPEED if _returning and state == HIDING else 1.0
+		return drag() * (RETURN_SPEED / FLEE_SPEED if _returning and state == HIDING else 1.0)
 
 
 	func _grab_and_run() -> void:
@@ -594,7 +723,7 @@ class Goblin extends Creature:
 
 	func _flee(dt: float, away: Vector2) -> void:
 		var heading := (away.normalized() + (nest.flee_dir as Vector2) * 0.2).normalized()
-		var budget := minf(pace * dt, FLEE_RANGE - _distance)
+		var budget := minf(pace * drag() * dt, FLEE_RANGE - _distance)
 		while budget > 1e-5:
 			var stride := minf(STRIDE, budget)
 			if not _dash(heading, stride):
@@ -631,7 +760,7 @@ class Goblin extends Creature:
 
 
 	func _walk_home(dt: float) -> void:
-		var budget := RETURN_SPEED * dt
+		var budget := RETURN_SPEED * drag() * dt
 		while budget > 1e-5 and not _route.is_empty():
 			var from := at()
 			var spot := from.move_toward(_route.back(), budget)
@@ -670,7 +799,7 @@ class Scavenger extends Goblin:
 		_fade_glints(dt)
 		state_time += dt
 		var from := at()
-		var spot := from.move_toward(_goal, STROLL_SPEED * dt)
+		var spot := from.move_toward(_goal, STROLL_SPEED * drag() * dt)
 		if from.distance_to(player) <= WARY:
 			_grab_and_run()
 		elif from.distance_to(_goal) < 0.01 or not clear_fn.call(self, from, spot):
@@ -701,7 +830,7 @@ class Scavenger extends Goblin:
 
 
 	func _tempo() -> float:
-		return 0.45 if state == WANDER else super()
+		return 0.45 * drag() if state == WANDER else super()
 
 
 	func _pick_stroll() -> bool:
@@ -753,14 +882,14 @@ class Prowler extends Goblin:
 		if at().distance_to(_anchor) > 1.0:
 			_anchor = at()
 			_stuck = 0.0
-		else:
+		elif snared <= 0.0:
 			_stuck += dt
 		if state == STARTLED_DROP:
 			_sink()
 		elif state == HIDING:
 			if state_time >= respawn_time - DROP_TIME - 1e-4:
 				go_home()
-		else:
+		elif shoved == Vector2.ZERO:
 			_prowl(dt, player - at())
 		_settle(dt)
 
@@ -773,13 +902,16 @@ class Prowler extends Goblin:
 		_anchor = at()
 		_stuck = 0.0
 		super(next)
+
+
+	func _show_loot() -> void:
 		relic.visible = false
 
 
 	## Runs that way, round whatever stands in it.
 	func _run(dt: float, way: Vector2, speed: float) -> void:
 		var from := at()
-		var budget := speed * dt
+		var budget := speed * drag() * dt
 		while budget > 1e-5:
 			var stride := minf(STRIDE, budget)
 			if not _dash(way, stride):
@@ -854,7 +986,7 @@ class Thief extends Prowler:
 	const BOLD_TIME := 14.0             ## then it no longer cares who is looking
 	const PATIENCE := 26.0
 	const GRAB_REACH := 1.25
-	const GRAB_TIME := 0.75
+	const GRAB_TIME := 1.0              ## long enough to feel the tug and turn round
 	const DODGED := 2.2                 ## a wizard this far off has slipped away
 	const COOLDOWN := 10.0
 	const LOOT_SPEED := 4.0
@@ -875,6 +1007,7 @@ class Thief extends Prowler:
 	var reach_fn := Callable()          ## (thief), as the hand goes in
 	var steal_fn := Callable()          ## (thief) -> the item taken, or {}
 	var recover_fn := Callable()        ## (thief, item)
+	var stash_fn := Callable()          ## (thief, item) -> whether its burrow took it in
 
 	var _cooldown := 0.0
 	var _crept := 0.0
@@ -901,9 +1034,12 @@ class Thief extends Prowler:
 		return state == STALK_BEHIND or state == PICKPOCKET
 
 
+	func is_winding_up() -> bool:
+		return state == PICKPOCKET
+
+
 	func go_home() -> void:
 		stolen_item = {}
-		sack.visible = false
 		_caught = false
 		_cooldown = 0.0
 		super()
@@ -918,6 +1054,18 @@ class Thief extends Prowler:
 		else:
 			_cooldown = COOLDOWN
 			_dart()
+
+
+	func wear(rig: Rig) -> void:
+		if rig != null:
+			sack.visible = false
+			sack = rig.sack
+		super(rig)
+
+
+	func _show_loot() -> void:
+		super()
+		sack.visible = not stolen_item.is_empty()
 
 
 	func _begin() -> void:
@@ -990,7 +1138,6 @@ class Thief extends Prowler:
 			alert_fn.call("pickpocket_empty", "A thief finds nothing worth taking and scurries off.", self)
 			return
 		stolen_item = item
-		sack.visible = true
 		_enter(FLEE_WITH_LOOT)
 		say_fn.call("pickpocket", self)
 		alert_fn.call("pickpocket", "A thief has your %s! Catch it!" % _loot_name(item), self)
@@ -1002,12 +1149,14 @@ class Thief extends Prowler:
 			return
 		_gone_for = _gone_for + dt if gap > AWAY else 0.0
 		if _gone_for > AWAY_TIME:
-			var lost := _loot_name(stolen_item)
+			# Let go of it first, so that it is never in two places.
+			var item := stolen_item
 			stolen_item = {}
-			sack.visible = false
 			_caught = true
 			_enter(STARTLED_DROP)
-			alert_fn.call("loot_lost", "The thief got away with your %s." % lost, self)
+			var msg := "The thief stashed your %s in its nearby burrow!" if stash_fn.call(self, item) \
+				else "The thief got away with your %s."
+			alert_fn.call("loot_lost", msg % _loot_name(item), self)
 			return
 		if gap < RESTFUL:
 			_escape(dt, way, LOOT_SPEED)
@@ -1035,7 +1184,6 @@ class Thief extends Prowler:
 	func _give_back() -> void:
 		var item := stolen_item
 		stolen_item = {}
-		sack.visible = false
 		_caught = true
 		for i in 5:
 			glints[i].drop(position, Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5) * 0.7)
@@ -1059,6 +1207,7 @@ class Thief extends Prowler:
 			# The tell: one small spark at the pack.
 			glints[0].drop(quarry.pack - Vector3.UP * 0.2, Vector3.UP * 0.05)
 			reach_fn.call(self)
+			alert_fn.call("thief_tug", "A Thief Goblin is tugging at your satchel!", self)
 		elif next == FLEE_WITH_LOOT:
 			_drops = 0
 			_trail = TRAIL_GAP
@@ -1086,7 +1235,9 @@ class Thief extends Prowler:
 		elif state == FLEE and _caught and state_time < STAGGER_TIME:
 			lean = -0.35 * sin(PI * state_time / STAGGER_TIME)
 		model.rotation.x = lean
-		sack.scale = Vector3.ONE * (1.0 + 0.06 * sin(9.0 * state_time))
+		# The other look has its sack on the bones, where it can't swell by itself.
+		if sack != relic:
+			sack.scale = Vector3.ONE * (1.0 + 0.06 * sin(9.0 * state_time))
 
 
 ## Lies in wait, cries out so that its partner comes too, and charges with a cleaver.
@@ -1131,6 +1282,14 @@ class Raider extends Prowler:
 
 	func is_hunting() -> bool:
 		return state >= WAR_CRY_RALLY and state <= SLASH_ATTACK
+
+
+	func is_winding_up() -> bool:
+		return state == TELEGRAPH or (state == SLASH_ATTACK and not _struck)
+
+
+	func _break_off() -> void:
+		_enter(RUSH)
 
 
 	func go_home() -> void:
@@ -1315,6 +1474,7 @@ func setup(ground_fn: Callable, walkable_fn: Callable, blocked_fn: Callable, exp
 	if bark != null:
 		_post_goblins(bark, expanded_world)
 	set_reveal(reveal)
+	set_art_version(art_v2)
 
 
 ## `player_facing` points where the wizard looks. Without `backpack_pos` a thief reaches for the
@@ -1351,7 +1511,61 @@ func check_bolt_hit(world_pos: Vector3, damage := 1) -> bool:
 	return false
 
 
-## The same question without the hit, for aiming.
+## Slows whoever is awake within `radius` to a crawl for `duration` seconds. Answers how many.
+func apply_snare(center: Vector3, radius: float, duration: float) -> int:
+	var caught := _find_within(center, radius)
+	for creature in caught:
+		creature.snared = maxf(creature.snared, duration)
+		if creature.flash <= 0.0:
+			creature.body.material_overlay = _snare_ink
+	return caught.size()
+
+
+## Hits everyone within `radius` and throws them outward, as far as `push_dist` or the next wall.
+## A thief lets go of the loot. Answers how many were hit.
+func apply_nova(center: Vector3, radius: float, damage: int, push_dist: float) -> int:
+	var struck := _find_within(center, radius)
+	for creature in struck:
+		var way := creature.at() - Vector2(center.x, center.z)
+		if way.length() < 1e-3:
+			way = -Vector2(sin(creature.yaw), cos(creature.yaw))
+		creature.take_blow(damage, way.normalized() * push_dist)
+	return struck.size()
+
+
+## One blow at one creature, as get_melee_targets() names it in `ref`. `knockback_vec` is how far
+## it is pushed. What a thief carried comes back through on_loot_recovered_fn, not from here.
+func apply_melee_hit(creature_ref: Variant, damage: int, knockback_vec: Vector3) -> Dictionary:
+	if not is_instance_valid(creature_ref) or not creature_ref is Creature or not creature_ref.is_hittable():
+		return {"hit": false, "defeated": false, "interrupted": false, "loot_recovered": false, "pos": Vector3.ZERO}
+	var creature: Creature = creature_ref
+	var had_loot := creature is Thief and not (creature as Thief).stolen_item.is_empty()
+	var interrupted := creature.take_blow(damage, Vector2(knockback_vec.x, knockback_vec.z))
+	return {"hit": true, "defeated": not creature.is_hittable(), "interrupted": interrupted,
+		"loot_recovered": had_loot, "pos": creature.position}
+
+
+## Everyone awake, as CozyMelee.evaluate_targets() takes them. `pos` is at the feet.
+func get_melee_targets() -> Array[Dictionary]:
+	var targets: Array[Dictionary] = []
+	for creature in creatures:
+		if creature.awake:
+			targets.append({"ref": creature, "pos": creature.position, "radius": creature.hit_r,
+				"hittable": creature.is_hittable()})
+	return targets
+
+
+## True puts the goblins in their sculpted models, false back in the first ones. Nothing else
+## about them changes. The models are read when they are first asked for.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	if use_v2 and goblins.any(func(goblin: Goblin) -> bool: return goblin.refined == null):
+		_refine_goblins()
+	for goblin in goblins:
+		goblin.wear(goblin.refined if use_v2 else goblin.plain)
+
+
+## The same question as check_bolt_hit() without the hit, for aiming.
 func is_creature_at(world_pos: Vector3) -> bool:
 	return creatures.any(func(creature: Creature) -> bool: return creature.is_touching(world_pos))
 
@@ -1395,10 +1609,12 @@ func has_hostile_nearby(pos: Vector3, dist := 12.0) -> bool:
 func get_stats() -> Dictionary:
 	var stats := {"count": creatures.size(), "skeletons": guards.size(), "goblins": goblins.size(), "awake": 0,
 		"hunting": 0, "collapsed": 0, "fleeing": 0, "glints": 0, "reveal": reveal,
-		"archetypes": get_archetype_counts(), "carrying": get_active_thief_count()}
+		"archetypes": get_archetype_counts(), "carrying": get_active_thief_count(),
+		"snared": 0, "art_version": "B" if art_v2 else "A"}
 	for creature in creatures:
 		stats.awake += int(creature.awake)
 		stats.hunting += int(creature.is_hunting())
+		stats.snared += int(creature.snared > 0.0)
 	for guard in guards:
 		stats.collapsed += int(guard.state == Guard.COLLAPSED)
 	for goblin in goblins:
@@ -1414,6 +1630,12 @@ func _wake_or_sleep(creature: Creature) -> void:
 	creature.awake = creature.wanted
 	creature.visible = creature.wanted
 	creature.go_home()
+
+
+func _find_within(center: Vector3, radius: float) -> Array[Creature]:
+	return creatures.filter(func(creature: Creature) -> bool:
+		return creature.is_hittable() and absf(creature.position.y - center.y) < SAME_LEVEL \
+			and creature.at().distance_to(Vector2(center.x, center.z)) <= radius)
 
 
 # Getting about
@@ -1514,6 +1736,9 @@ func _post_goblins(model: Node3D, expanded_world: bool) -> void:
 	if expanded_world:
 		_dress_kinds()
 	for goblin in goblins:
+		goblin.plain = _make_rig(goblin.model)
+		if goblin is Thief:
+			goblin.plain.sack = (goblin as Thief).sack
 		goblin.go_home()
 
 
@@ -1523,6 +1748,7 @@ func _make_kind(nest: Dictionary) -> Goblin:
 		thief.reach_fn = _reach
 		thief.steal_fn = _steal
 		thief.recover_fn = _recover
+		thief.stash_fn = _stash
 		return thief
 	if nest in RAIDER_NESTS:
 		var raider := Raider.new()
@@ -1543,6 +1769,46 @@ func _glint_colors(goblin: Goblin) -> Array[Color]:
 	elif goblin is Raider:
 		colors.clear()
 	return colors
+
+
+## Gives every goblin its second model, hidden for now. Whoever has none keeps the first look.
+func _refine_goblins() -> void:
+	var models := {}
+	for goblin in goblins:
+		var kind := goblin.archetype
+		if not models.has(kind):
+			models[kind] = _read_model(REFINED_MODELS[kind])
+			if models[kind] == null:
+				continue
+			var source := models[kind].find_child("GoblinBody", true, false) as MeshInstance3D
+			for k in source.mesh.get_surface_count():
+				var painted := source.mesh.surface_get_material(k) as StandardMaterial3D
+				source.set_surface_override_material(k, _own(painted, painted.albedo_color))
+			_no_shadow(models[kind], "GoblinGlow")
+			_no_shadow(models[kind], "GoblinRelic")
+		if models[kind] == null or goblin.refined != null:
+			continue
+		var model: Node3D = models[kind].duplicate()
+		model.name = "ModelV2"
+		model.visible = false
+		goblin.add_child(model)
+		goblin.refined = _make_rig(model)
+		goblin.refined.sack = goblin.refined.relic
+	for kind: String in models:
+		if models[kind] != null:
+			models[kind].free()
+	set_reveal(reveal)
+
+
+static func _make_rig(model: Node3D) -> Rig:
+	var rig := Rig.new()
+	rig.model = model
+	rig.body = model.find_child("GoblinBody", true, false)
+	rig.relic = model.find_child("GoblinRelic", true, false)
+	rig.skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	rig.clips = model.find_children("*", "AnimationPlayer", true, false)[0]
+	rig.clips.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	return rig
 
 
 # Looks of the three kinds
@@ -1745,6 +2011,7 @@ func _take_model(creature: Creature, model: Node3D, body_name: String, glare: St
 	creature.clips = model.find_children("*", "AnimationPlayer", true, false)[0]
 	creature.clips.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	creature.glare = glare
+	creature.snare_ink = _snare_ink
 	creature.ground_fn = _ground
 	creature.clear_fn = _is_clear
 	creature.open_fn = _find_open
@@ -1782,6 +2049,14 @@ func _steal(thief: Thief) -> Dictionary:
 func _recover(thief: Thief, item: Dictionary) -> void:
 	if on_loot_recovered_fn.is_valid():
 		on_loot_recovered_fn.call(item, thief.position)
+
+
+## Whether anyone took it in.
+func _stash(thief: Thief, item: Dictionary) -> bool:
+	if not on_loot_stashed_fn.is_valid():
+		return false
+	on_loot_stashed_fn.call(thief.region, item.duplicate(), thief.position)
+	return true
 
 
 ## Every raider in earshot leaves its hiding place at once, on the other flank.
