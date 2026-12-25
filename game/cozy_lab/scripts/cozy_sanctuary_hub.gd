@@ -1,7 +1,8 @@
 extends Node3D
-## The three workshops of the Moonlit Bridge & Overlook: the satchel tailor's stall, the
-## herbalist's cauldron and the spell lectern. Each stands there twice, once built here out of
-## boxes and lathes (Version A) and once as a Blender model (Version B), with one of them shown.
+## The round court of the Moonlit Bridge & Overlook: the compass hearth in its middle and three
+## workshops about it, the satchel tailor's stall, the herbalist's cauldron and the spell
+## lectern. Each stands there twice, once built here out of boxes and lathes (Version A) and
+## once as a Blender model (Version B), with one of them shown.
 ##
 ## It opens no window and reads no keys. step() says which station is in reach, and whoever
 ## asked opens CozyHubUi with it. No lights: what glows here only looks bright.
@@ -11,7 +12,12 @@ const Mats := preload("res://province/scripts/province_materials.gd")
 const Loader := preload("res://diorama/scripts/glb_loader.gd")
 
 const MODEL_DIR := "res://cozy_lab/assets/models_v2/"
-const FACING := Vector3(8.0, 0.0, 9.2)
+const HEARTH_MODEL := "res://cozy_lab/assets/models_v3/sanctuary_compass_hearth_v3.glb"
+## The middle of the court, where the hearth stands and which every workshop faces.
+const FACING := Vector3(12.2, 0.0, 16.2)
+const HEARTH_RADIUS := 1.85
+## How high up its fire is heard from.
+const HEARTH_FIRE := 1.8
 const REACH := 2.6
 ## Further above or below than this is another level, as under the bridge.
 const REACH_UP := 2.5
@@ -21,14 +27,14 @@ const PHOSPHOR := Color("68ffae")
 ## `solids` are rounded boxes in the station's own space, whose front is +Z: a middle, half a
 ## size, and how far it reaches beyond that.
 const STATIONS: Array[Dictionary] = [
-	{"id": "tailor", "name": "Quartermaster & Satchel Tailor Stall", "pos": Vector3(11.6, 0.4, 9.2),
+	{"id": "tailor", "name": "Quartermaster & Satchel Tailor Stall", "pos": Vector3(19.0, 0.4, 14.6),
 		"model": "sanctuary_tailor_stall", "detail": "Satchels, provisions and the stash merchant",
 		"solids": [[Vector2(0.0, 0.0), Vector2(1.15, 0.65), 0.1]]},
-	{"id": "cauldron", "name": "Herbalist's Alchemy Cauldron", "pos": Vector3(5.4, 0.4, 11.8),
+	{"id": "cauldron", "name": "Herbalist's Alchemy Cauldron", "pos": Vector3(5.6, 0.4, 14.4),
 		"model": "sanctuary_alchemy_cauldron", "detail": "Brew salves, draughts and charms",
 		"solids": [[Vector2(-0.17, 0.22), Vector2.ZERO, 0.72], [Vector2(0.0, -0.55), Vector2(0.85, 0.05), 0.12],
 			[Vector2(0.71, 0.4), Vector2.ZERO, 0.28]]},
-	{"id": "lectern", "name": "Arcane Spell Lectern", "pos": Vector3(8.6, 0.4, 14.6),
+	{"id": "lectern", "name": "Arcane Spell Lectern", "pos": Vector3(12.2, 0.4, 23.2),
 		"model": "sanctuary_spell_lectern", "detail": "Spells, staff focuses and Oracle standing",
 		"solids": [[Vector2.ZERO, Vector2.ZERO, 0.78]]},
 ]
@@ -54,6 +60,9 @@ var stations: Array[Node3D] = []       ## in the order of STATIONS
 var versions_a: Array[Node3D] = []
 ## null where the model could not be loaded. Version A then stands in for it.
 var versions_b: Array[Node3D] = []
+var hearth: Node3D
+var hearth_a: Node3D
+var hearth_b: Node3D                   ## null like those above
 
 var _clock := 0.0
 var _paints := {}
@@ -83,28 +92,41 @@ func _init() -> void:
 		station.add_child(plain)
 		versions_a.append(plain)
 		builders[k].call(plain)
-		versions_b.append(_load_model(spec.model, station))
+		versions_b.append(_load_model(MODEL_DIR + spec.model + ".glb", station))
+	hearth = Node3D.new()
+	hearth.name = "CompassHearth"
+	hearth.position = FACING + Vector3.UP * 0.4
+	add_child(hearth)
+	hearth_a = Node3D.new()
+	hearth_a.name = "VersionA"
+	hearth.add_child(hearth_a)
+	_build_hearth(hearth_a)
+	hearth_b = _load_model(HEARTH_MODEL, hearth)
 	set_art_version(true)
 
 
 ## `height_fn(x, z)` is the height of the ground there.
 func setup(height_fn: Callable) -> void:
-	for station in stations:
-		station.position.y = height_fn.call(station.position.x, station.position.z)
+	for thing: Node3D in stations + [hearth]:
+		thing.position.y = height_fn.call(thing.position.x, thing.position.z)
 
 
 ## True shows the Blender models, false the ones built here. Takes effect at once.
 func set_art_version(use_v2: bool) -> void:
 	art_v2 = use_v2
 	for k in stations.size():
-		var refined := use_v2 and versions_b[k] != null
-		versions_a[k].visible = not refined
-		if versions_b[k] != null:
-			versions_b[k].visible = refined
+		_show_version(versions_a[k], versions_b[k])
+	_show_version(hearth_a, hearth_b)
+
+
+func _show_version(plain: Node3D, refined: Node3D) -> void:
+	plain.visible = not art_v2 or refined == null
+	if refined != null:
+		refined.visible = art_v2
 
 
 ## `prompt` is {} out of reach, else {action, station, label, detail}. `hearth_pos` is where the
-## cauldron can be heard from.
+## court's fire can be heard from.
 func step(dt: float, player_pos: Vector3) -> Dictionary:
 	_clock += dt
 	for ring: Node3D in _rings:
@@ -120,7 +142,7 @@ func step(dt: float, player_pos: Vector3) -> Dictionary:
 	var near := get_nearest_station(player_pos)
 	if not near.is_empty():
 		prompt = {"action": "hub", "station": near.station, "label": "[F] Open %s" % near.name, "detail": near.detail}
-	return {"prompt": prompt, "hearth_pos": stations[1].transform * Vector3(-0.17, 0.5, 0.22)}
+	return {"prompt": prompt, "hearth_pos": hearth.position + Vector3.UP * HEARTH_FIRE}
 
 
 ## Returns {station, name, detail, pos, distance}, {} if none is within `max_dist`.
@@ -136,6 +158,8 @@ func get_nearest_station(player_pos: Vector3, max_dist := REACH) -> Dictionary:
 
 
 func is_blocked(x: float, z: float, radius: float) -> bool:
+	if Vector2(x - hearth.position.x, z - hearth.position.z).length() < HEARTH_RADIUS + radius:
+		return true
 	for k in stations.size():
 		var local := (Vector2(x, z) - Vector2(stations[k].position.x, stations[k].position.z)).rotated(stations[k].rotation.y)
 		for solid: Array in STATIONS[k].solids:
@@ -156,16 +180,18 @@ func set_reveal(amount: float) -> void:
 		glow.emission = glow.albedo_color
 
 
+## `v2_loaded` counts the workshops' models; the hearth's has a word of its own.
 func get_stats() -> Dictionary:
 	return {"stations": stations.size(), "art_version": "B" if art_v2 else "A",
 		"v2_loaded": versions_b.filter(func(model: Node3D) -> bool: return model != null).size(),
+		"hearth_loaded": hearth_b != null,
 		"lights": find_children("*", "Light3D", true, false).size()}
 
 
 # Version B
 
-func _load_model(title: String, station: Node3D) -> Node3D:
-	var model := Loader.load_scene(MODEL_DIR + title + ".glb")
+func _load_model(path: String, station: Node3D) -> Node3D:
+	var model := Loader.load_scene(path)
 	if model == null:
 		return null
 	model.name = "VersionB"
@@ -249,6 +275,41 @@ func _commit(batches: Dictionary, parent: Node3D) -> void:
 
 static func _at(x: float, y: float, z: float, basis := Basis.IDENTITY) -> Transform3D:
 	return Transform3D(basis, Vector3(x, y, z))
+
+
+## An eight-sided step with a compass laid in gold, and a tall lantern on a stem in its middle.
+func _build_hearth(parent: Node3D) -> void:
+	var b := _new_batches()
+	# Flat sides, not corners, to the four winds.
+	var turned := Basis(Vector3.UP, PI / 8.0)
+	b.stone.lathe(_at(0.0, 0.0, 0.0, turned), [Vector2(1.8, 0.0), Vector2(1.8, 0.09), Vector2(1.72, 0.15), Vector2(0.0, 0.15)], 8)
+	for ring: Array in [[1.58, 0.022], [1.16, 0.014]]:
+		b.gold.hoop(_at(0.0, 0.15, 0.0, turned), ring[0], ring[1], 8)
+	# Eight points, the four winds the longest, and a rune between each two.
+	for k in 8:
+		var turn := TAU * k / 8.0
+		var out := Vector3(sin(turn), 0.0, -cos(turn))
+		var far := 1.44 if k % 2 == 0 else 1.04
+		b.gold.bar(out * 0.5 + Vector3.UP * 0.155, out * far + Vector3.UP * 0.155, 0.05 if k % 2 == 0 else 0.03)
+		b.gold.box(_at(out.x * far, 0.158, out.z * far, Basis(Vector3.UP, PI / 4.0 - turn)), Vector3(0.12, 0.03, 0.12))
+		var between := Vector3(sin(turn + PI / 8.0), 0.0, -cos(turn + PI / 8.0)) * 1.34
+		b.glow.box(_at(between.x, 0.158, between.z, Basis(Vector3.UP, PI / 8.0 - turn)), Vector3(0.09, 0.016, 0.09), MOON)
+	# The stem and the fire's bowl.
+	b.stone.lathe(_at(0.0, 0.15, 0.0, turned), [Vector2(0.58, 0.0), Vector2(0.58, 0.14), Vector2(0.4, 0.22), Vector2(0.3, 0.5),
+		Vector2(0.46, 0.7), Vector2(0.52, 0.74), Vector2(0.0, 0.74)], 8)
+	b.gold.hoop(_at(0.0, 0.89, 0.0, turned), 0.5, 0.03, 8)
+	b.glow.lathe(_at(0.0, 0.9, 0.0), [Vector2(0.4, 0.0), Vector2(0.0, 0.12)], 8, EMBER)
+	b.glow.lathe(_at(0.0, 0.98, 0.0), [Vector2(0.0, 0.0), Vector2(0.24, 0.28), Vector2(0.16, 0.66), Vector2(0.0, 1.02)], 8, HONEY)
+	# Four posts and a pointed roof about the flame.
+	for k in 4:
+		var turn := PI / 4.0 + TAU * k / 4.0
+		var out := Vector3(cos(turn), 0.0, sin(turn))
+		b.wood.bar(out * 0.48 + Vector3.UP * 0.86, out * 0.42 + Vector3.UP * 2.1, 0.07)
+		b.gold.ball(out * 0.56 + Vector3.UP * 2.1, 0.05, Color.WHITE, 6)
+	b.gold.hoop(_at(0.0, 2.08, 0.0, turned), 0.5, 0.035, 8)
+	b.wood.lathe(_at(0.0, 2.08, 0.0, turned), [Vector2(0.0, 0.0), Vector2(0.56, 0.0), Vector2(0.34, 0.2), Vector2(0.1, 0.46), Vector2(0.0, 0.5)], 8)
+	b.gold.lathe(_at(0.0, 2.52, 0.0), [Vector2(0.0, 0.0), Vector2(0.07, 0.08), Vector2(0.0, 0.26)], 6)
+	_commit(b, parent)
 
 
 func _build_stall(parent: Node3D) -> void:

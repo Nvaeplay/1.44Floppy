@@ -8,6 +8,7 @@ extends Node3D
 
 const Crystals := preload("res://cozy_lab/scripts/cozy_crystals.gd")
 const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
+const Layout := preload("res://cozy_lab/scripts/cozy_layout.gd")
 const Pal := preload("res://diorama/scripts/diorama_palette.gd")
 const Glb := preload("res://diorama/scripts/glb_loader.gd")
 
@@ -20,7 +21,10 @@ const SEARCH := 4.5                 ## how far from its anchor it may settle for
 const UNEVEN := 0.45                ## most the ground may differ under one plant
 const JITTER := 0.35
 const PUFF := 12
-const CASTLE := Rect2(7.0, -29.0, 22.0, 18.0)    ## nothing grows on its floors
+## Nothing grows on the mountain's own rock or on the floors within, nor on the sanctuary's court.
+const OFF_CITADEL := 1.5
+const COURT := Vector2(12.2, 16.2)
+const OFF_COURT := 10.8
 const PHOSPHOR_LIGHT := Crystals.PHOSPHOR_LIGHT
 
 enum { SOIL, STEM, STEM_DARK, DUSK, DUSK_LIGHT, EMBER, EMBER_LIGHT, VEIL, VEIL_LIGHT, MOON, JADE, SILVER, DEW,
@@ -63,12 +67,12 @@ const REFINED := {
 }
 
 const SPOTS: Array[Dictionary] = [
-	{"region": "sanctuary", "item": "twilight_cap", "at": Vector2(11.4, 15.6)},
-	{"region": "sanctuary", "item": "twilight_cap", "at": Vector2(5.0, 14.4)},
-	{"region": "sanctuary", "item": "silverleaf_herb", "at": Vector2(17.2, 12.2)},
-	{"region": "sanctuary", "item": "silverleaf_herb", "at": Vector2(5.4, 12.2)},
-	{"region": "sanctuary", "item": "duskberry_cluster", "at": Vector2(12.6, 11.0)},
-	{"region": "sanctuary", "item": "duskberry_cluster", "at": Vector2(3.4, 15.4)},
+	{"region": "sanctuary", "item": "twilight_cap", "at": Vector2(2.4, 26.0)},
+	{"region": "sanctuary", "item": "twilight_cap", "at": Vector2(18.2, 29.6)},
+	{"region": "sanctuary", "item": "silverleaf_herb", "at": Vector2(13.4, 32.6)},
+	{"region": "sanctuary", "item": "silverleaf_herb", "at": Vector2(2.6, 23.0)},
+	{"region": "sanctuary", "item": "duskberry_cluster", "at": Vector2(16.4, 31.6)},
+	{"region": "sanctuary", "item": "duskberry_cluster", "at": Vector2(10.0, 31.6)},
 
 	{"region": "citadel", "item": "silverleaf_herb", "at": Vector2(3.4, -6.6)},
 	{"region": "citadel", "item": "silverleaf_herb", "at": Vector2(15.6, -6.8)},
@@ -84,23 +88,23 @@ const SPOTS: Array[Dictionary] = [
 	{"region": "waystone_cove", "item": "aether_fern", "at": Vector2(-6.8, 13.0)},
 
 	{"region": "emerald_fen", "item": "twilight_cap", "at": Vector2(25.4, 16.8)},
-	{"region": "emerald_fen", "item": "twilight_cap", "at": Vector2(34.8, 8.0)},
-	{"region": "emerald_fen", "item": "moonveil_shroom", "at": Vector2(36.6, 15.4)},
+	{"region": "emerald_fen", "item": "twilight_cap", "at": Vector2(42.2, 12.8)},
+	{"region": "emerald_fen", "item": "moonveil_shroom", "at": Vector2(30.6, 26.2)},
 	{"region": "emerald_fen", "item": "moonveil_shroom", "at": Vector2(27.0, 19.0)},
 	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(25.2, 8.6)},
 	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(28.2, 15.0)},
-	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(32.6, 12.6)},
+	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(42.0, 19.0)},
 	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(34.2, 18.2)},
-	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(30.0, 6.6)},
+	{"region": "emerald_fen", "item": "silverleaf_herb", "at": Vector2(27.8, 7.4)},
 	{"region": "emerald_fen", "item": "duskberry_cluster", "at": Vector2(26.4, 13.4)},
 	{"region": "emerald_fen", "item": "duskberry_cluster", "at": Vector2(31.2, 17.6)},
-	{"region": "emerald_fen", "item": "duskberry_cluster", "at": Vector2(36.4, 11.2)},
+	{"region": "emerald_fen", "item": "duskberry_cluster", "at": Vector2(34.8, 20.8)},
 
-	{"region": "oracle_highlands", "item": "starbloom_lily", "at": Vector2(12.4, -36.8)},
-	{"region": "oracle_highlands", "item": "starbloom_lily", "at": Vector2(20.6, -37.2)},
-	{"region": "oracle_highlands", "item": "starbloom_lily", "at": Vector2(10.6, -30.6)},
-	{"region": "oracle_highlands", "item": "aether_fern", "at": Vector2(15.0, -38.4)},
-	{"region": "oracle_highlands", "item": "aether_fern", "at": Vector2(22.6, -31.6)},
+	{"region": "oracle_highlands", "item": "starbloom_lily", "at": Vector2(-13.2, -54.6)},
+	{"region": "oracle_highlands", "item": "starbloom_lily", "at": Vector2(-20.6, -47.2)},
+	{"region": "oracle_highlands", "item": "starbloom_lily", "at": Vector2(-5.6, -50.0)},
+	{"region": "oracle_highlands", "item": "aether_fern", "at": Vector2(-20.6, -42.0)},
+	{"region": "oracle_highlands", "item": "aether_fern", "at": Vector2(-1.2, -67.4)},
 
 	{"region": "briar_deep", "item": "twilight_cap", "at": Vector2(-26.8, -10.2)},
 	{"region": "briar_deep", "item": "twilight_cap", "at": Vector2(-34.4, -9.4)},
@@ -399,7 +403,8 @@ static func _gap(plant: Plant, player_pos: Vector3) -> float:
 # Where things stand
 
 func _is_open(at: Vector2) -> bool:
-	if CASTLE.has_point(at) or (_walkable.is_valid() and not _walkable.call(at.x, at.y)) \
+	if Layout.citadel_distance(at.x, at.y) < OFF_CITADEL or at.distance_to(COURT) < OFF_COURT \
+			or (_walkable.is_valid() and not _walkable.call(at.x, at.y)) \
 			or (_blocked.is_valid() and _blocked.call(at.x, at.y, CLEARANCE)):
 		return false
 	for plant in plants:

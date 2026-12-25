@@ -1,6 +1,6 @@
 class_name CozyGuards
 extends Node3D
-## The Vigilant Wardens: five halberdiers who walk the Bastion and mind their own business.
+## The Vigilant Wardens: five halberdiers who walk the Citadel and mind their own business.
 ##
 ## They are neutral. Lingering in the restricted vault earns a warning and nothing more.
 ## Only a blow that lands on a warden, or a theft that one of them witnesses, turns them, and
@@ -52,9 +52,10 @@ const SNARE_DRAG := 0.15              ## how much of its speed a snared warden k
 const SHOVE_SPEED := 12.0
 const SHOVE_STRIDE := 0.16
 
-const CELL := 0.4                     ## of the grid turned wardens find their way on
-const GRID_AREA := Rect2(5.0, -31.0, 26.0, 24.0)
-const LEVELS: Array[float] = [2.0, 6.2, 10.4]
+const CELL := 0.5                     ## of the grid turned wardens find their way on
+const GRID_AREA := Rect2(-44.0, -54.0, 88.0, 49.0)      ## in the citadel's own frame, like the grid
+const LEVELS: Array[float] = [2.0, 9.0, 16.0]
+const HALLWAYS: Array[Rect2] = [Castle.EAST_TUNNEL, Castle.POSTERN, Castle.BALCONY]    ## what each storey has beyond its rooms
 const REPATH := 0.4
 
 const CALM := Color(1.0, 0.72, 0.30)
@@ -648,7 +649,8 @@ func _tell(kind: String, title: String, text: String, pos: Vector3) -> void:
 
 ## Sentries face away from the middle of the castle, or down the hall they came by.
 func _look_out(stop: Vector3) -> float:
-	var out := Vector2(stop.x - Castle.DAIS.x, stop.z - Castle.DAIS.z)
+	var dais := Castle.local_to_world(Castle.DAIS)
+	var out := Vector2(stop.x - dais.x, stop.z - dais.z)
 	return atan2(out.x, out.y) if out.length() > 0.5 else 0.0
 
 
@@ -678,21 +680,27 @@ func _is_clear(from: Vector2, to: Vector2, ref_y: float) -> bool:
 	return true
 
 
-## One flat grid per storey. The stairs and the ramp are left out.
+## One flat grid per storey, square to the walls. The stairs, the ramp and the cavern are left out.
 func _make_grids() -> void:
 	_grids.clear()
-	for level in LEVELS:
+	for storey in LEVELS.size():
+		var level := LEVELS[storey]
 		var grid := AStarGrid2D.new()
 		grid.region = Rect2i(Vector2i.ZERO, Vector2i((GRID_AREA.size / CELL).ceil()))
 		grid.cell_size = Vector2(CELL, CELL)
 		grid.offset = GRID_AREA.position
 		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 		grid.update()
-		for j in grid.region.size.y:
-			for i in grid.region.size.x:
-				var spot := grid.get_point_position(Vector2i(i, j))
-				if not _is_open(spot.x, spot.y, level) or absf(_ground_at(spot.x, spot.y, level) - level) > 0.1:
-					grid.set_point_solid(Vector2i(i, j))
+		grid.fill_solid_region(grid.region)
+		for area: Rect2 in [Castle.FOOT, HALLWAYS[storey]]:
+			var first := Vector2i(((area.position - GRID_AREA.position) / CELL).ceil())
+			var last := Vector2i(((area.end - GRID_AREA.position) / CELL).floor())
+			for j in range(first.y, mini(last.y + 1, grid.region.size.y)):
+				for i in range(first.x, mini(last.x + 1, grid.region.size.x)):
+					var spot := grid.get_point_position(Vector2i(i, j))
+					var here := Castle.local_to_world(Vector3(spot.x, 0.0, spot.y))
+					if _is_open(here.x, here.z, level) and absf(_ground_at(here.x, here.z, level) - level) <= 0.1:
+						grid.set_point_solid(Vector2i(i, j), false)
 		_grids.append(grid)
 
 
@@ -702,11 +710,17 @@ func _find_path(warden: Warden, to: Vector2) -> PackedVector2Array:
 		if absf(warden.position.y - LEVELS[i]) < absf(warden.position.y - LEVELS[level]):
 			level = i
 	var grid := _grids[level]
-	var from := _open_cell(grid, warden.at())
-	var goal := _open_cell(grid, to)
+	var start := Castle.world_to_local(warden.position)
+	var end := Castle.world_to_local(Vector3(to.x, 0.0, to.y))
+	var from := _open_cell(grid, Vector2(start.x, start.z))
+	var goal := _open_cell(grid, Vector2(end.x, end.z))
 	if from.x < 0 or goal.x < 0:
 		return PackedVector2Array()
-	return grid.get_point_path(from, goal, true)
+	var path := grid.get_point_path(from, goal, true)
+	for i in path.size():
+		var stop := Castle.local_to_world(Vector3(path[i].x, 0.0, path[i].y))
+		path[i] = Vector2(stop.x, stop.z)
+	return path
 
 
 func _open_cell(grid: AStarGrid2D, spot: Vector2) -> Vector2i:

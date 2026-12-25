@@ -114,7 +114,7 @@ func _height(x: float, z: float) -> float:
 
 ## A brook crosses the whole land where the south river would be.
 func _walkable(x: float, z: float) -> bool:
-	return absf(x) < 44.0 and absf(z) < 44.0 and absf(x + 1.0) > 2.0
+	return absf(x) < 44.0 and absf(z) < 72.0 and absf(x + 1.0) > 2.0
 
 
 ## Boulders on top of every fifth anchor.
@@ -343,7 +343,7 @@ func _check_reset() -> void:
 func _check_real_land() -> void:
 	title("On the real land")
 	forage.setup(Layout.get_ground_height, Layout.is_walkable, Callable(), 0)
-	var bad := {"walk": [], "water": [], "road": [], "region": []}
+	var bad := {"walk": [], "water": [], "road": [], "region": [], "rock": [], "plaza": []}
 	for plant in forage.plants:
 		var at := plant.position
 		if not Layout.is_walkable(at.x, at.z):
@@ -354,10 +354,16 @@ func _check_real_land() -> void:
 			bad.road.append(plant.node_id)
 		if Layout.get_region_at(at.x, at.z).id != plant.region:
 			bad.region.append(plant.node_id)
+		if Layout.citadel_distance(at.x, at.z) < 1.5:
+			bad.rock.append(plant.node_id)
+		if Vector2(at.x, at.z).distance_to(Vector2(12.2, 16.2)) < 10.8:
+			bad.plaza.append(plant.node_id)
 	check(bad.walk.is_empty(), "every plant can be walked to %s" % [bad.walk])
 	check(bad.water.is_empty(), "none stands in water %s" % [bad.water])
 	check(bad.road.is_empty(), "none on a road %s" % [bad.road])
 	check(bad.region.is_empty(), "each in its own region %s" % [bad.region])
+	check(bad.rock.is_empty(), "none in the shadow of the citadel %s" % [bad.rock])
+	check(bad.plaza.is_empty(), "and the plaza of the Sanctuary stays clear %s" % [bad.plaza])
 
 
 # The pack

@@ -27,7 +27,7 @@ const NOVA_REVEAL := 1.2            ## how long what hides stays shown
 
 const WARD_TIME := 6.0
 const WARD_RADIUS := 6.0
-const RECALL_POS := Vector3(10.0, 0.4, 12.0)
+const RECALL_POS := Vector3(12.2, 0.4, 20.0)
 const SURGE_ANGLES: Array[float] = [-14.0, 0.0, 14.0]
 const SURGE_DAMAGE := 2
 const SURGE_HEIGHT := 1.1           ## above the feet, where the bolts set out

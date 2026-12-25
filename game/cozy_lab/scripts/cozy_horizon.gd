@@ -32,10 +32,10 @@ const ROOFS: Array[Color] = [Color("37335c"), Color("443a68"), Color("4f3a62")]
 const MASONRY := Color("51487a")
 const SPIRE := Color("2c2850")
 
-## Water: x, height, z and half width at each bend.
+## Water: x, height, z and half width at each bend. The eastern river comes out from under
+## the citadel's mountain at the foot of the cliff.
 const EAST_REACH: Array[Vector4] = [
-	Vector4(41.7, -3.9, 4.8, 3.4), Vector4(46.0, -3.92, 5.6, 4.2), Vector4(53.0, -4.0, 10.0, 2.9),
-	Vector4(62.0, -4.1, 22.0, 2.8), Vector4(66.0, -4.2, 38.0, 3.0), Vector4(77.0, -4.35, 54.0, 3.2),
+	Vector4(55.5, -4.0, 21.0, 3.2), Vector4(62.0, -4.1, 27.0, 2.8), Vector4(66.0, -4.2, 38.0, 3.0), Vector4(77.0, -4.35, 54.0, 3.2),
 	Vector4(88.0, -4.55, 72.0, 3.8), Vector4(99.0, -4.9, 88.0, 5.0),
 ]
 const SOUTH_REACH: Array[Vector4] = [
@@ -48,10 +48,10 @@ const OUTLET: Array[Vector4] = [
 	Vector4(180.0, -5.8, 84.0, 4.8), Vector4(212.0, -6.2, 78.0, 5.5), Vector4(244.0, -6.6, 92.0, 6.5),
 	Vector4(276.0, -6.9, 92.0, 7.0),
 ]
-## The brook that feeds the tarn above the twin falls comes down behind the rim from here.
+## The brook that feeds the tarn above the twin falls comes down from here, and goes in under
+## the moor.
 const FEEDER: Array[Vector4] = [
-	Vector4(-14.0, 18.0, -106.0, 2.6), Vector4(-13.0, 14.0, -90.0, 2.4), Vector4(-8.0, 10.0, -74.0, 2.2),
-	Vector4(-4.0, 7.5, -60.0, 1.9), Vector4(-2.0, 6.2, -49.0, 1.6),
+	Vector4(-14.0, 17.4, -112.0, 2.6), Vector4(-12.0, 14.0, -98.0, 2.4), Vector4(-6.0, 10.4, -84.0, 2.0),
 ]
 ## Middle and radius of the lake.
 const LAKE := Vector3(102.0, -4.9, 95.0)
@@ -384,14 +384,20 @@ func _raise_land() -> void:
 ## Metres from the origin to where the island's edge distance falls to `edge`.
 func _rim(way: Vector2, edge: float) -> float:
 	var near := 30.0
-	var far := 64.0
-	for turn in 20:
+	var far := 125.0
+	for turn in 21:
 		var middle := (near + far) * 0.5
 		if Layout.edge_distance(way.x * middle, way.y * middle) > edge:
 			near = middle
 		else:
 			far = middle
 	return near
+
+
+## How much further out than the old pockets' the rim runs along a spoke. The near slopes
+## start that much later, so they never stand over the citadel's mountain and its trails.
+func _push(spoke: int) -> float:
+	return maxf(_shores[spoke] - 56.0, 0.0)
 
 
 ## 1 where the valley comes right up to the basin, in the south-east; 0 where hills do.
@@ -404,6 +410,8 @@ func _shape(at: Vector2, spoke: int) -> float:
 	var a := rad_to_deg(at.angle())
 	var low := _lowland(a)
 	var soft := _broad.get_noise_2d(at.x, at.y)
+	# Metres out, as if the rim stood where the old pockets end.
+	var near := r - _push(spoke)
 
 	# A ridge past the north-western rim keeps the hollow and the cove to themselves. It stands
 	# back a little, so the diorama's camera sees over it, and dips where the citadel's terrace
@@ -415,8 +423,8 @@ func _shape(at: Vector2, spoke: int) -> float:
 	var shoulder := lerpf(lerpf(7.0, 9.0, range_share), lerpf(14.0, 16.0, smoothstep(8.0, 18.0, absf(a + 130.0))), screen)
 	shoulder = lerpf(shoulder, 9.5, dip) + soft
 	var beyond := lerpf(lerpf(-3.0, 9.0, range_share), 4.0, gap) + soft * 5.0
-	var high := lerpf(lerpf(_crests[spoke], shoulder, smoothstep(_shores[spoke], 66.0, r)), beyond, smoothstep(70.0, 115.0, r))
-	var valley := FLOOR + 1.1 * smoothstep(46.0, 56.0, r) + soft * 2.2 * smoothstep(50.0, 85.0, r)
+	var high := lerpf(lerpf(_crests[spoke], shoulder, smoothstep(_shores[spoke], 66.0 + r - near, r)), beyond, smoothstep(70.0, 115.0, near))
+	var valley := FLOOR + 1.1 * smoothstep(46.0, 56.0, near) + soft * 2.2 * smoothstep(50.0, 85.0, near)
 	var y := lerpf(high, valley, low)
 
 	y = maxf(y, lerpf(KNOLL.y, valley, smoothstep(KNOLL.top, KNOLL.foot, at.distance_to(KNOLL.at))))
@@ -424,11 +432,11 @@ func _shape(at: Vector2, spoke: int) -> float:
 	# Mountains in the north and east, rounder hills everywhere else.
 	var ridge := _ridges.get_noise_2d(at.x, at.y) * 0.5 + 0.5
 	var fall := 1.0 - 0.35 * smoothstep(310.0, FAR_RIM, r)
-	var first := smoothstep(lerpf(lerpf(78.0, 100.0, low), 135.0, gap), lerpf(175.0, 205.0, gap), r)
+	var first := smoothstep(lerpf(lerpf(78.0, 100.0, low), 135.0, gap), lerpf(175.0, 205.0, gap), near)
 	y += range_share * fall * (first * (16.0 + 30.0 * ridge) + smoothstep(200.0, 285.0, r) * (5.0 + 10.0 * ridge))
 	y += (1.0 - range_share) * fall * smoothstep(150.0, 275.0, r) * (13.0 + 12.0 * soft + 8.0 * ridge)
 	# The cliffs behind the castle.
-	y += (1.0 - smoothstep(18.0, 38.0, absf(a + 45.0))) * smoothstep(68.0, 90.0, r) * 13.0
+	y += (1.0 - smoothstep(18.0, 38.0, absf(a + 45.0))) * smoothstep(68.0, 90.0, near) * 13.0
 
 	# No peak runs away from the rest.
 	y = minf(y, 50.0 + (y - 50.0) * 0.45)
@@ -761,6 +769,7 @@ func _may_grow(at: Vector2, y: float, top: float, wide: float) -> bool:
 		if absf(surface(at.x + way.x, at.y + way.y) - y) > 3.4:
 			return false
 	var r := at.length()
+	r -= _push(posmod(roundi(at.angle() * SPOKES / TAU), SPOKES))
 	if r < 78.0 and top > 2.0 + 0.577 * (r - 41.0):
 		return false
 	var away := at.distance_to(SPOT)

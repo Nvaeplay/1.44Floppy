@@ -691,9 +691,9 @@ func _check_stations() -> void:
 	root.add_child(hub)
 	hub.setup(func(x: float, z: float) -> float: return 0.4 + 0.01 * x + 0.02 * z)
 	var stats := hub.get_stats()
-	check(stats == {"stations": 3, "art_version": "B", "v2_loaded": 3, "lights": 0}, "three stations, refined, unlit %s" % [stats])
-	var spots := {"tailor": Vector2(11.6, 9.2), "cauldron": Vector2(5.4, 11.8), "lectern": Vector2(8.6, 14.6)}
-	var middle := Vector2(8.0, 9.2)
+	check(stats == {"stations": 3, "art_version": "B", "v2_loaded": 3, "hearth_loaded": true, "lights": 0}, "three stations and a hearth, refined, unlit %s" % [stats])
+	var spots := {"tailor": Vector2(19.0, 14.6), "cauldron": Vector2(5.6, 14.4), "lectern": Vector2(12.2, 23.2)}
+	var middle := Vector2(12.2, 16.2)
 	for k in 3:
 		var id: String = Hub.STATIONS[k].id
 		var station := hub.stations[k]
@@ -705,13 +705,38 @@ func _check_stations() -> void:
 		var said: Dictionary = hub.step(DT, Vector3(close.x, station.position.y, close.y)).prompt
 		check(said == {"action": "hub", "station": id, "label": "[F] Open %s" % Hub.STATIONS[k].name, "detail": Hub.STATIONS[k].detail}, said.get("label", "no prompt"))
 		check(hub.is_blocked(at.x, at.y, 0.3) and not hub.is_blocked(close.x, close.y, 0.3), "it is solid, with room in front")
-	check(hub.step(DT, Vector3(10.0, 0.4, 12.0)).prompt.is_empty() and not hub.is_blocked(10.0, 12.0, 1.0), "the warp is clear of them all")
-	check(hub.get_nearest_station(Vector3(8.6, 0.6, 17.1)).station == "lectern", "2.5 m is in reach")
-	check(hub.get_nearest_station(Vector3(8.6, 0.6, 17.3)).is_empty(), "2.7 m is not")
-	check(hub.get_nearest_station(Vector3(8.6, 0.6, 17.3), 3.0).get("station") == "lectern", "unless asked for")
-	check(hub.get_nearest_station(Vector3(8.6, -3.0, 14.6)).is_empty(), "nor is another level")
-	var hearth: Vector3 = hub.step(DT, Vector3.ZERO).hearth_pos
-	check(hearth.distance_to(hub.stations[1].position) < 0.8 and hearth.y > hub.stations[1].position.y, "the hearth is heard from the cauldron")
+		check(absf(at.distance_to(middle) - 7.0) < 0.2, "%.1f m from the hearth" % at.distance_to(middle))
+		check(spots.values().all(func(other: Vector2) -> bool: return other == spots[id] or other.distance_to(at) >= 9.5), "and 9.5 m or more from the other two")
+	var warp := Vector2(12.2, 20.0)
+	check(hub.step(DT, Vector3(warp.x, 0.4, warp.y)).prompt.is_empty(), "no station answers at the warp")
+	for spot: Vector2 in spots.values() + [middle]:
+		check(spot.distance_to(warp) >= 2.6, "the warp is %.1f m from %s" % [spot.distance_to(warp), spot])
+	check(not hub.is_blocked(warp.x, warp.y, 1.9), "and has open ground about it")
+	check(hub.get_nearest_station(Vector3(12.2, 0.6, 25.7)).station == "lectern", "2.5 m is in reach")
+	check(hub.get_nearest_station(Vector3(12.2, 0.6, 25.9)).is_empty(), "2.7 m is not")
+	check(hub.get_nearest_station(Vector3(12.2, 0.6, 25.9), 3.0).get("station") == "lectern", "unless asked for")
+	check(hub.get_nearest_station(Vector3(12.2, -3.0, 23.2)).is_empty(), "nor is another level")
+
+	# The compass hearth: on the ground, round, solid, and where the fire is heard.
+	var ground := 0.4 + 0.01 * middle.x + 0.02 * middle.y
+	check(hub.hearth.position.is_equal_approx(Vector3(middle.x, ground, middle.y)), "the hearth stands on the ground at %s" % middle)
+	check(hub.step(DT, Vector3.ZERO).hearth_pos.is_equal_approx(Vector3(middle.x, ground + 1.8, middle.y)), "and is heard from its fire")
+	for model: Node3D in [hub.hearth_a, hub.hearth_b]:
+		var box := _bounds(model)
+		check(absf(box.position.y) < 0.01 and box.end.y > 2.5 and box.end.y < 3.0, "%s stands %.2f m tall" % [model.name, box.end.y])
+		check(maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z)) <= Hub.HEARTH_RADIUS, "and within its circle")
+	var is_round := func() -> bool: return hub.is_blocked(middle.x, middle.y, 0.0) and range(24).all(func(k: int) -> bool:
+		var out := Vector2.from_angle(TAU * k / 24.0)
+		var touching := middle + out * (1.83 + 0.32)
+		var clear := middle + out * (1.87 + 0.32)
+		return hub.is_blocked(touching.x, touching.y, 0.32) and not hub.is_blocked(clear.x, clear.y, 0.32))
+	check(is_round.call(), "it is solid 1.85 m out all round, and no further")
+	check(hub.hearth_b.is_visible_in_tree() and not hub.hearth_a.is_visible_in_tree(), "the refined hearth shows")
+	hub.set_art_version(false)
+	check(hub.hearth_a.is_visible_in_tree() and not hub.hearth_b.is_visible_in_tree(), "set_art_version(false) shows the plain one")
+	check(is_round.call(), "just as solid")
+	hub.set_art_version(true)
+	check(hub.hearth_b.is_visible_in_tree() and not hub.hearth_a.is_visible_in_tree(), "and back again")
 
 	var shown := func(versions: Array[Node3D]) -> bool: return versions.all(func(v: Node3D) -> bool: return v.is_visible_in_tree())
 	var hidden := func(versions: Array[Node3D]) -> bool: return versions.all(func(v: Node3D) -> bool: return not v.is_visible_in_tree())
@@ -719,7 +744,7 @@ func _check_stations() -> void:
 	check(shown.call(hub.versions_b) and hidden.call(hub.versions_a), "the refined ones show")
 	hub.set_art_version(false)
 	check(shown.call(hub.versions_a) and hidden.call(hub.versions_b) and hub.get_stats().art_version == "A", "set_art_version(false) swaps all three")
-	check(hub.is_blocked(11.6, 9.2, 0.3) and hub.get_stats().lights == 0, "still solid, still unlit")
+	check(hub.is_blocked(19.0, 14.6, 0.3) and hub.get_stats().lights == 0, "still solid, still unlit")
 	hub.set_art_version(true)
 	check(shown.call(hub.versions_b) and hidden.call(hub.versions_a), "and back")
 	for moving: Dictionary in [hub._rings, hub._bubbles]:
@@ -733,6 +758,15 @@ func _check_stations() -> void:
 	check(hub._reveal_paints.all(func(paint: ShaderMaterial) -> bool: return paint.get_shader_parameter("reveal") == 1.0), "the reveal reaches them")
 	hub.set_reveal(0.0)
 	hub.queue_free()
+
+
+## The box around all of a model's meshes, in the model's own space.
+func _bounds(model: Node3D) -> AABB:
+	var box := AABB()
+	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var own: AABB = model.global_transform.affine_inverse() * node.global_transform * node.get_aabb()
+		box = own if box.size == Vector3.ZERO else box.merge(own)
+	return box
 
 
 func _check_hub_ui() -> void:

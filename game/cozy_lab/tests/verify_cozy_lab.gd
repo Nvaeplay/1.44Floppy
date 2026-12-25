@@ -28,6 +28,7 @@ const Capture := preload("res://cozy_lab/tools/capture_cozy_matrix.gd")
 const Showcase := preload("res://cozy_lab/tools/capture_extraction_showcase.gd")
 const Phase5 := preload("res://cozy_lab/tools/capture_phase5_showcase.gd")
 const Phase6 := preload("res://cozy_lab/tools/capture_phase6_showcase.gd")
+const Phase7 := preload("res://cozy_lab/tools/capture_phase7_redesign.gd")
 
 const SCENE := "res://cozy_lab/cozy_lab.tscn"
 const DT := 1.0 / 60.0
@@ -36,17 +37,33 @@ const MIDDLE := Vector2(720, 405)
 const DIORAMA := CameraRig.Mode.DIORAMA_25D
 const SHOULDER := CameraRig.Mode.THIRD_PERSON_OTS
 const EYES := CameraRig.Mode.FIRST_PERSON
-const GATE := Vector2(15.0, -12.4)    ## the south arch of the Bastion
-const HALL := Vector3(15.0, 2.0, -15.0)
+## Places in the Bastion, in its own frame.
+const GATE := Vector3(0.0, 0.0, 0.0)  ## the mouth of the gatehouse
+const CAVERN := Vector3(0.0, 2.0, -17.0)
+const HALL := Vector3(0.0, 0.0, -30.6)
+const SANCTUM := Vector3(5.6, 14.0, -34.6)
 ## What a new player knows.
 const BASIC_SPELLS: Array[String] = ["arcane_bolt", "aether_surge", "arcane_aegis"]
 
-## On foot from the hall to the foot of the first stair, and from landing to landing after it.
-const TO_STAIR_1: Array[Vector2] = [Vector2(14.0, -15.0)]
-const TO_STAIR_2: Array[Vector2] = [Vector2(14.6, -15.0), Vector2(18.0, -15.4), Vector2(18.2, -24.8), Vector2(21.6, -25.0)]
-const TO_ORB: Array[Vector2] = [Vector2(21.4, -25.0), Vector2(22.1, -23.0), Vector2(22.4, -19.4), Vector2(20.4, -17.6)]
-const TO_VAULT: Array[Vector2] = [Vector2(18.0, -17.4), Vector2(13.0, -16.0), Vector2(12.0, -20.6), Vector2(12.0, -23.2)]
-const TO_RAMP: Array[Vector2] = [Vector2(18.0, -25.0), Vector2(18.0, -34.6)]
+## On foot through the Bastion, as x and z in its own frame: from the gate to the great hall and
+## the foot of the first stair, from landing to landing after it, and up to its two back doors.
+const TO_CAVERN: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(0.0, -9.0), Vector2(0.0, -17.0)]
+const TO_HALL: Array[Vector2] = [Vector2(0.0, -24.0), Vector2(0.0, -30.6)]
+const TO_EAST_DOOR: Array[Vector2] = [Vector2(12.0, -31.0), Vector2(24.0, -31.0), Vector2(34.0, -31.0), Vector2(43.0, -31.0)]
+const TO_STAIR_1: Array[Vector2] = [Vector2(-11.0, -31.0), Vector2(-11.5, -24.5), Vector2(-14.0, -25.0)]
+const TO_STAIR_2: Array[Vector2] = [Vector2(-11.5, -24.0), Vector2(-11.0, -33.0), Vector2(0.0, -33.0), Vector2(0.0, -43.5),
+	Vector2(12.0, -43.5), Vector2(19.8, -43.0), Vector2(18.0, -45.0)]
+const TO_POSTERN: Array[Vector2] = [Vector2(-11.5, -24.0), Vector2(-11.5, -34.0), Vector2(-11.5, -40.0), Vector2(-22.0, -40.0),
+	Vector2(-33.0, -40.0), Vector2(-43.0, -40.0)]
+const TO_ORB: Array[Vector2] = [Vector2(20.3, -42.5), Vector2(12.0, -41.5), Vector2(5.6, -41.6), Vector2(5.6, -34.6)]
+const TO_BALCONY: Array[Vector2] = [Vector2(0.0, -32.6), Vector2(0.0, -20.0), Vector2(0.0, -7.0)]
+const FROM_BALCONY: Array[Vector2] = [Vector2(0.0, -20.0), Vector2(0.0, -32.6), Vector2(5.6, -34.6), Vector2(5.6, -41.6)]
+const TO_VAULT: Array[Vector2] = [Vector2(0.0, -44.0), Vector2(-12.6, -39.8), Vector2(-17.0, -39.8), Vector2(-17.0, -46.0)]
+## And in the world: along the island's edge from the east door, and down the ridge from the postern.
+const EAST_TRAIL: Array[Vector2] = [Vector2(69.0, -6.8), Vector2(69.6, -2.0), Vector2(66.0, 4.0), Vector2(58.6, 9.4),
+	Vector2(50.4, 12.6), Vector2(42.6, 15.6), Vector2(38.4, 16.2), Vector2(34.6, 14.4), Vector2(31.4, 11.8)]
+const RIDGE_ROAD: Array[Vector2] = [Vector2(13.2, -75.4), Vector2(8.6, -77.6), Vector2(3.6, -76.6), Vector2(0.6, -72.4),
+	Vector2(-3.4, -70.6), Vector2(-7.6, -69.0), Vector2(-8.6, -64.6), Vector2(-11.6, -61.4)]
 
 var main: Main
 var rig: CameraRig
@@ -54,6 +71,7 @@ var player: Player
 var watch := Watch.new()
 var failed := 0
 var leaving := false
+var shapes := {}                    ## the triangles of a mesh, by the mesh
 var heard := {}                     ## creature sounds, by "kind event"
 var profile := ""                   ## the real one, which has to stay as it is
 var profile_time := 0
@@ -126,6 +144,7 @@ func _run() -> void:
 	await _showcase()
 	await _phase5_showcase()
 	await _phase6_showcase()
+	await _phase7_showcase()
 
 	title("engine")
 	check(watch.lines.is_empty(), "0 engine errors or warnings (%d seen)" % watch.lines.size())
@@ -219,6 +238,25 @@ func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, Layout.get_ground_height(x, z), z)
 
 
+## A place in the Bastion, seen from above.
+func indoors(at: Vector3) -> Vector2:
+	var spot := Castle.local_to_world(at)
+	return Vector2(spot.x, spot.z)
+
+
+## A way through the Bastion as one through the world.
+func through(way: Array[Vector2]) -> Array[Vector2]:
+	var stops: Array[Vector2] = []
+	for stop in way:
+		stops.append(indoors(Vector3(stop.x, 0.0, stop.y)))
+	return stops
+
+
+## Whether there is masonry within 6 m over the wizard's head.
+func is_roofed() -> bool:
+	return range(20, 80).any(func(k: int) -> bool: return main.castle.is_solid_at(player.ground_pos + Vector3.UP * k * 0.1))
+
+
 ## The input that leads to a spot, whichever way the camera looks.
 func input_to(spot: Vector2) -> Vector2:
 	var way := here().direction_to(spot)
@@ -245,6 +283,23 @@ func is_clear(from: Vector3, to: Vector3, spare: float) -> bool:
 			return false
 		gone += 0.1
 	return true
+
+
+## The first thing drawn between two spots, short of the last `spare` meters, or "". The wizard
+## counts too. Walls are built rougher than they look, so indoors this is the finer sieve.
+func hidden_by(from: Vector3, to: Vector3, spare: float) -> String:
+	for mesh: MeshInstance3D in main.world_viewport.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree() or mesh.mesh == null or not (mesh.global_transform * mesh.get_aabb()).grow(0.05).intersects_segment(from, to):
+			continue
+		if not shapes.has(mesh.mesh):
+			shapes[mesh.mesh] = mesh.mesh.generate_triangle_mesh()
+		if shapes[mesh.mesh] == null:
+			continue
+		var back := mesh.global_transform.affine_inverse()
+		var hit: Dictionary = shapes[mesh.mesh].intersect_segment(back * from, back * to)
+		if not hit.is_empty() and from.distance_to(mesh.global_transform * hit.position) < from.distance_to(to) - spare:
+			return "%s/%s" % [mesh.get_parent().name, mesh.name]
+	return ""
 
 
 ## An open spot this far from a creature with nothing in between.
@@ -288,6 +343,11 @@ func _startup() -> void:
 	var status := main.regions.get_region_status()
 	check(start.id == "sanctuary" and status.current_id == "sanctuary" and here().distance_to(Vector2(start.warp_pos.x, start.warp_pos.z)) < 0.01,
 			"the wizard stands in the sanctuary, %s" % player.ground_pos)
+	check(player.ground_pos.distance_to(Vector3(12.2, 0.4, 20.0)) < 0.05, "south of the hearth, with the whole court around")
+	var ahead := Vector2(-sin(start.warp_yaw), -cos(start.warp_yaw))
+	check(["hearth", "bridge", "citadel"].all(func(what: String) -> bool:
+			var to: Vector2 = {"hearth": Vector2(12.2, 16.2), "bridge": Vector2(4.3, 3.0), "citadel": indoors(GATE)}[what]
+			return absf(rad_to_deg(ahead.angle_to(here().direction_to(to)))) < 31.0), "facing the hearth, the bridge and the citadel")
 	check(main.regions.region_roots.size() == 8 and status.total == 8 and status.active >= 3, "8 regions, %d awake" % status.active)
 	check(main.regions.missing_models.is_empty(), "with every model there")
 	var far := main.horizon.get_stats()
@@ -603,14 +663,16 @@ func _warps() -> void:
 
 func _walking() -> void:
 	title("on foot")
-	# From the overlook over the bridge to the terrace, over the shoulder.
+	# From the court round the hearth, over the bridge and through the cavern, over the shoulder.
 	main.reset_lab()
 	rig.set_mode(SHOULDER, true)
 	var names := {}
 	var fewest := 8
 	var jump := 0.0
-	var stops: Array[Vector2] = [Vector2(8.75, 12.0), Vector2(3.25, 6.5), Vector2(3.25, 4.25), Vector2(4.5, 2.5),
-			Vector2(5.5, -1.0), Vector2(6.25, -3.5), Vector2(8.0, -5.5), Vector2(8.0, -9.0), Vector2(15.0, -10.2), GATE, Vector2(HALL.x, HALL.z)]
+	var door := indoors(GATE)
+	var stops: Array[Vector2] = [Vector2(9.0, 17.6), Vector2(8.6, 12.4), Vector2(5.0, 8.4), Vector2(2.64, 5.99), Vector2(4.3, 2.9),
+			Vector2(5.96, -0.25), Vector2(6.6, -3.5), Vector2(8.0, -5.5), Vector2(9.2, -8.6), Vector2(12.0, -12.0)]
+	stops.append_array(through(TO_CAVERN + TO_HALL))
 	var reached := 0
 	var gate := INF
 	var under := false
@@ -625,15 +687,14 @@ func _walking() -> void:
 			jump = maxf(jump, here().distance_to(was))
 			fewest = mini(fewest, main.regions.get_region_status().active)
 			names[main.hud.banner_name.text] = true
-			if here().distance_to(GATE) < gate:
-				gate = here().distance_to(GATE)
-				under = range(20, 60).any(func(k: int) -> bool: return main.castle.is_solid_at(player.ground_pos + Vector3.UP * k * 0.1))
+			gate = minf(gate, here().distance_to(door))
+			under = under or main.cur_floor == 0 and is_roofed()
 		if here().distance_to(stop) > 0.35:
 			note("stuck at %s on the way to %s" % [here(), stop])
 			break
 		reached += 1
-	check(reached == stops.size(), "%d of %d stops from the overlook to the great hall" % [reached, stops.size()])
-	check(gate < 0.4 and under and main.cur_floor == 1, "through the south arch, %.2f m from its middle, with masonry overhead" % gate)
+	check(reached == stops.size(), "%d of %d stops from the hearth to the great hall" % [reached, stops.size()])
+	check(gate < 0.4 and under and main.cur_floor == 1, "through the gate, %.2f m from its middle, and the vaulted cavern" % gate)
 	check(names.has(Layout.REGIONS[0].name.to_upper()) and names.has(Layout.REGIONS[1].name.to_upper()), "the banner changes on the way: %s" % ", ".join(names.keys()))
 	check(fewest >= 3, "never fewer than %d of 8 regions awake" % fewest)
 	check(jump <= Player.SPRINT_SPEED * DT + 0.001, "without a jump, %.3f m a tick at most" % jump)
@@ -1114,7 +1175,7 @@ func _open(chest: Loot.Chest) -> int:
 func _chests() -> void:
 	title("chests")
 	main.reset_lab()
-	check(main.loot.chests.size() == 13, "%d chests" % main.loot.chests.size())
+	check(main.loot.chests.size() == 14, "%d chests" % main.loot.chests.size())
 	for id: String in ["chest_sanctuary", "chest_hollow", "chest_cove"]:
 		var chest := _find_chest(id)
 		if not _stand_by(id, Vector2(chest.position.x, chest.position.z), 1.6, 2.4):
@@ -1366,16 +1427,16 @@ func _walk(way: Array[Vector2], seen := {}) -> String:
 	return ""
 
 
-## Once around a spiral stair, from its door on one floor to its door on the next.
+## Once around a spiral stair, from its landing on one floor to its landing on the next, in the
+## Bastion's own frame. The way up turns against the clock.
 func _spiral(which: int, up: bool) -> Array[Vector2]:
 	var stair := Castle.STAIRS[which]
 	var centre := Vector2(stair.x, stair.z)
 	var way: Array[Vector2] = []
 	for i in 37:
-		way.append(centre + Vector2.from_angle(stair.door + TAU * i / 36.0) * 1.4)
+		way.append(centre + Vector2.from_angle(stair.door - TAU * i / 36.0) * 2.0)
 	if not up:
 		way.reverse()
-	way.append(centre + Vector2.from_angle(stair.door) * 3.0)
 	return way
 
 
@@ -1428,48 +1489,92 @@ func _bastion() -> void:
 	title("up through the Bastion")
 	main.reset_lab()
 	rig.set_mode(SHOULDER, true)
-	_stand_in(Vector3(15.0, 2.0, -10.4))
+	_stand_in(Castle.local_to_world(GATE + Vector3(0.0, 0.0, 3.0)))
 	check(main.cur_floor == 0 and main.hud.banner_info.text.ends_with("/ 8 Regions Loaded"), "outside the gate the banner counts regions")
 	var seen := {}
-	var legs := {
-		"in by the south arch": [[GATE, Vector2(HALL.x, HALL.z)], 1],
+	var stuck := _walk(through(TO_CAVERN), seen)
+	check(stuck.is_empty() and main.cur_floor == 0 and is_roofed() and absf(player.ground_pos.y - Castle.local_to_world(CAVERN).y) < 0.15,
+			"the cavern behind it climbs to %.1f m under its vault %s" % [player.ground_pos.y, stuck])
+	check(main.hud.banner_name.text == Layout.REGIONS[1].name.to_upper(), "    %s: %s" % [main.hud.banner_name.text, main.hud.banner_info.text])
+	_climb({
+		"down into the great hall": [TO_HALL, 1],
 		"up the first stair": [TO_STAIR_1 + _spiral(0, true), 2],
 		"across the library and up the second": [TO_STAIR_2 + _spiral(1, true), 3],
 		"round the orb": [TO_ORB, 3],
-		"into the vault": [TO_VAULT, 3],
-	}
-	for leg: String in legs:
-		var way: Array[Vector2] = []
-		way.assign(legs[leg][0])
-		var stuck := _walk(way, seen)
-		var level: int = legs[leg][1]
-		check(stuck.is_empty() and main.cur_floor == level and absf(player.ground_pos.y - Guards.LEVELS[level - 1]) < 0.05,
-				"%s to floor %d, %.1f m up %s" % [leg, main.cur_floor, player.ground_pos.y, stuck])
-		check(main.hud.banner_info.text == main.castle.get_floor_label(level) and main.hud.banner_name.text == Layout.REGIONS[1].name.to_upper()
-				and main.audio._floor == level, "    %s: %s" % [main.hud.banner_name.text, main.hud.banner_info.text])
-	check(seen.step < 0.2 and seen.wall == 0, "with no step over %.2f m, and the camera in a wall for %d ticks" % [seen.step, seen.wall])
+		"out on the overlook": [TO_BALCONY, 3],
+		"back in and into the vault": [FROM_BALCONY + TO_VAULT, 3],
+	}, seen)
 	wait(70)
 	check(main.guards.get_stats().warnings > 0 and not main.guards.is_faction_hostile() and main.vitals.health == 100.0,
 			"a warden asks the wizard to step back, no more")
 
-	_stand_in(Vector3(18.0, 6.2, -22.0))
-	var stuck := _walk(TO_RAMP, seen)
-	check(stuck.is_empty() and main.cur_floor == 0 and absf(player.ground_pos.y - ground(18.0, -34.6).y) < 0.05,
-			"and the skybridge leads down to the moor, %.2f m up %s" % [player.ground_pos.y, stuck])
-	wait(20)
-	check(main.regions.get_region_status().current_id == "oracle_highlands" and main.hud.banner_info.text.ends_with("/ 8 Regions Loaded"),
-			"where it is %s again" % main.hud.banner_name.text)
+	# The back doors, both ways.
+	_stand_in(Castle.local_to_world(HALL), deg_to_rad(-135.0))
+	_climb({"by the east tunnel": [TO_EAST_DOOR, 1]}, seen)
+	stuck = _walk(EAST_TRAIL, seen)
+	_check_outside("and out along the island's edge to the fen", "emerald_fen", stuck)
+	var back := EAST_TRAIL.duplicate()
+	back.reverse()
+	stuck = _walk(back, seen)
+	check(stuck.is_empty() and main.cur_floor == 0, "back up to the east door %s" % stuck)
+	back = TO_EAST_DOOR.duplicate()
+	back.reverse()
+	back.append(Vector2(HALL.x, HALL.z))
+	_climb({"and in by it": [back, 1]}, seen)
+
+	_climb({
+		"up to the library again": [TO_STAIR_1 + _spiral(0, true), 2],
+		"by the north postern": [TO_POSTERN, 2],
+	}, seen)
+	stuck = _walk(RIDGE_ROAD, seen)
+	_check_outside("and down the ridge road to the moor", "oracle_highlands", stuck)
+	var stone := main.regions.get_waystone_positions()[1]
+	stuck = _walk([Vector2(-11.2, -58.4)] as Array[Vector2], seen)
+	check(stuck.is_empty() and Vector2(stone.x, stone.z).distance_to(Vector2(-14.0, -58.0)) < 0.1 and main._find_prompt().get("kind", "") == "waystone",
+			"where the second waystone is %.1f m off, ready to use %s" % [here().distance_to(Vector2(stone.x, stone.z)), stuck])
+	back = RIDGE_ROAD.duplicate()
+	back.reverse()
+	stuck = _walk(back, seen)
+	check(stuck.is_empty() and main.cur_floor == 0, "back up to the postern %s" % stuck)
+	back = TO_POSTERN.duplicate()
+	back.reverse()
+	_climb({"and in by it": [back, 2], "down the first stair": [_spiral(0, false), 1]}, seen)
+	check(seen.step < 0.2 and seen.wall == 0, "with no step over %.2f m, and the camera in a wall for %d ticks" % [seen.step, seen.wall])
 
 	rig.set_mode(DIORAMA, true)
-	_stand_in(HALL)
+	_stand_in(Castle.local_to_world(HALL))
 	check(not main.castle.is_part_shown("Floor2") and not main.castle.is_part_shown("Roof") and main.castle.is_part_shown("Floor1"),
 			"from above, the floors over the hall are cut away")
 	rig.set_mode(SHOULDER, true)
 	tick()
 	check(main.castle.is_part_shown("Floor2") and main.castle.is_part_shown("Roof"), "over the shoulder they are not")
 	var bolt_from := player.ground_pos + Vector3.UP
-	check(main._is_stone(Vector3(8.2, 4.0, -20.0)) or main.castle.solid_hit(bolt_from, bolt_from + Vector3(-12.0, 0.0, 0.0)) != null,
+	check(main._is_stone(Castle.local_to_world(Vector3(-24.5, 2.0, -40.0))) and main.castle.solid_hit(bolt_from, Castle.local_to_world(Vector3(-30.0, 1.0, -36.0))) != null,
 			"walls stop what flies at them")
+
+
+## Walks one leg after another through the Bastion. Each is a way in its frame and the floor it
+## leads to, which the banner and the sound have to know about.
+func _climb(legs: Dictionary, seen: Dictionary) -> void:
+	for leg: String in legs:
+		var way: Array[Vector2] = []
+		way.assign(legs[leg][0])
+		var stuck := _walk(through(way), seen)
+		var level: int = legs[leg][1]
+		check(stuck.is_empty() and main.cur_floor == level and absf(player.ground_pos.y - Guards.LEVELS[level - 1]) < 0.05,
+				"%s to floor %d, %.1f m up %s" % [leg, main.cur_floor, player.ground_pos.y, stuck])
+		check(main.hud.banner_info.text == main.castle.get_floor_label(level) and main.hud.banner_name.text == Layout.REGIONS[1].name.to_upper()
+				and main.audio._floor == level, "    %s: %s" % [main.hud.banner_name.text, main.hud.banner_info.text])
+
+
+## After a way out of the Bastion: on the ground, in this region.
+func _check_outside(what: String, region: String, stuck: String) -> void:
+	var ends := here()
+	check(stuck.is_empty() and main.cur_floor == 0 and absf(player.ground_pos.y - ground(ends.x, ends.y).y) < 0.05,
+			"%s, %.2f m up %s" % [what, player.ground_pos.y, stuck])
+	wait(20)
+	check(main.regions.get_region_status().current_id == region and main.hud.banner_info.text.ends_with("/ 8 Regions Loaded") and main.audio._floor == 0,
+			"    %s: %s" % [main.hud.banner_name.text, main.hud.banner_info.text])
 
 
 func _pages() -> void:
@@ -1768,7 +1873,7 @@ func _far_waystone() -> void:
 func _fresh_start() -> void:
 	title("R inside the castle")
 	main.reset_lab()
-	_stand_in(Vector3(18.0, 10.4, -16.5))
+	_stand_in(Castle.local_to_world(SANCTUM))
 	main.guards.report_theft(player.ground_pos, 3, "a test")
 	main.foraging.step(DT, main.foraging.plants[0].position, false)
 	main.foraging.step(1.0, main.foraging.plants[0].position, true)
@@ -2024,7 +2129,7 @@ func _spellwork() -> void:
 	tick()
 	check(player.ground_pos.distance_to(from) < 0.1 and main.vitals.mana >= mana, "and not again so soon")
 
-	# Close against the south wall of the Bastion.
+	# Close against the front of the gatehouse.
 	main.vitals.reset()
 	var by_wall := Vector3.INF
 	var z := -8.0
@@ -2108,7 +2213,7 @@ func _scrolls() -> void:
 	if main.inventory_ui.is_open():
 		tap(KEY_TAB)
 	live_calm()
-	check(here().distance_to(Vector2(10.0, 12.0)) < 1.5, "Astral Recall leads home from the briar")
+	check(here().distance_to(Vector2(12.2, 20.0)) < 1.5, "Astral Recall leads home from the briar")
 	main.reset_lab()
 
 
@@ -2174,7 +2279,7 @@ func _rob(is_seen: bool) -> Loot.Chest:
 	while not relic.looted and ticks < 120:
 		if not is_seen:
 			for name_part: String in ["Sigrun", "Thane"]:
-				_warden(name_part).position = HALL
+				_warden(name_part).position = Castle.local_to_world(HALL)
 		live_calm()
 		ticks += 1
 	hold(KEY_F, false)
@@ -2310,7 +2415,7 @@ func _art_versions() -> void:
 	for index in Layout.REGIONS.size():
 		main.warp_to(index)
 		live_calm()
-	_stand_in(Vector3(18.0, 10.4, -16.5))
+	_stand_in(Castle.local_to_world(SANCTUM))
 	tap(KEY_B)
 	for k in 60:
 		live_calm()
@@ -2436,6 +2541,10 @@ func _phase5_showcase() -> void:
 	check(Phase5.SHOTS.size() == 5, "%d shots" % Phase5.SHOTS.size())
 	root.size = Phase5.CAPTURE_SIZE
 	for shot in Phase5.SHOTS:
+		# The other four picture the Bastion that stood here before. Phase 7 has them anew.
+		if shot.id != "05_foraging_backpack_goblins":
+			note("%s is out of date" % shot.id)
+			continue
 		Phase5.pose(main, shot)
 		for left in range(shot.ticks, 0, -1):
 			Phase5.play(main, shot, left)
@@ -2491,7 +2600,7 @@ func _phase6_showcase() -> void:
 		await process_frame
 		var hud := main.hud
 		var card: String = shot.get("card", "")
-		var spots: Dictionary = shot.shows.duplicate()
+		var spots := Phase6.spots(shot)
 		if card.is_empty():
 			spots["backpack"] = player.backpack_world_position()
 		var missing: Array[String] = []
@@ -2527,6 +2636,48 @@ func _phase6_showcase() -> void:
 		if not is_ready:
 			note("wizard at %s, prompt '%s', %d toasts" % [player.ground_pos, hud.prompt_text.text, hud.toasts.size()])
 	check(views["04_mountainside_castle_v2"].is_equal_approx(views["05_mountainside_castle_v1_compare"]), "both versions of the castle are framed alike")
+	root.size = WINDOW
+	_start_over()
+	main.set_style(Style.Style.HYBRID)
+	tick()
+
+
+## Phase 7 goes indoors, where the rooms, the lamps and the wizard are all in each other's way.
+func _phase7_showcase() -> void:
+	title("phase 7 shots")
+	check(Phase7.SHOTS.size() == 6 and Phase7.CAPTURE_SIZE == Vector2i(1920, 1080), "%d shots" % Phase7.SHOTS.size())
+	root.size = Phase7.CAPTURE_SIZE
+	for shot in Phase7.SHOTS:
+		Phase6.pose(main, shot)
+		for left in range(shot.ticks, 0, -1):
+			Phase6.play(main, shot, left)
+		await process_frame
+		await process_frame
+		var hud := main.hud
+		var spots := Phase6.spots(shot)
+		var missing: Array[String] = []
+		for spot: String in spots:
+			var at := in_window(spots[spot])
+			if rig.active_camera().is_position_behind(spots[spot]) \
+					or not Rect2(Vector2(60, 60), Vector2(Phase7.CAPTURE_SIZE) - Vector2(120, 120)).has_point(at):
+				missing.append("%s is out of the picture" % spot)
+			var cover := hidden_by(rig.active_camera().global_position, spots[spot], shot.spare)
+			if not cover.is_empty():
+				missing.append("%s is behind %s" % [spot, cover])
+			for panel: Control in [hud.panel, hud.banner, hud.vitals_panel, hud.prompt_panel]:
+				if panel.visible and panel.get_global_rect().has_point(at):
+					missing.append("%s is under %s" % [spot, panel.name])
+		var stands := indoors(shot.at) if shot.at is Vector3 else shot.at as Vector2
+		var is_ready: bool = rig.mode == SHOULDER and rig.is_settled() and here().distance_to(stands) < 0.25 and main.art_v2 == shot.v2 \
+				and main.cur_floor == shot.floor and player.backpack.fill > 0.5 and player.backpack.tier == 2 and hud.toasts.is_empty() \
+				and hud.vitals_panel.visible and not main.guards.is_faction_hostile() and not main._is_stone(rig.persp_camera.global_position)
+		if shot.floor > 0:
+			is_ready = is_ready and hud.banner_info.text == main.castle.get_floor_label(shot.floor)
+		check(is_ready and missing.is_empty(), "%s shows %s" % [shot.id, ", ".join(spots.keys())])
+		for line in missing:
+			note(line)
+		if not is_ready:
+			note("wizard at %s on floor %d, banner '%s', %d toasts" % [player.ground_pos, main.cur_floor, hud.banner_info.text, hud.toasts.size()])
 	root.size = WINDOW
 	_start_over()
 	main.set_style(Style.Style.HYBRID)

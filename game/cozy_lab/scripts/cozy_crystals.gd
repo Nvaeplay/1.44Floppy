@@ -8,6 +8,7 @@ extends Node3D
 
 const Mats := preload("res://province/scripts/province_materials.gd")
 const Glb := preload("res://diorama/scripts/glb_loader.gd")
+const Layout := preload("res://cozy_lab/scripts/cozy_layout.gd")
 const Pal := preload("res://diorama/scripts/diorama_palette.gd")
 
 ## Version B: one painted formation, its shards in every rarity's own colours.
@@ -74,9 +75,9 @@ const SHAPES := {
 ## `sure` slots always hold their kind, so every run has all five. At a `seat` a formation
 ## of the old scenery stands: this one takes its place, so what is solid there is no obstacle.
 const SLOTS: Array[Dictionary] = [
-	{"id": "sanctuary_trail", "region": "sanctuary", "at": Vector2(11.6, 11.8), "kind": "miststone", "sure": true, "seat": true},
-	{"id": "sanctuary_bridge", "region": "sanctuary", "at": Vector2(3.7, 12.6), "kind": "miststone", "sure": false, "seat": true},
-	{"id": "sanctuary_garden", "region": "sanctuary", "at": Vector2(15.6, 13.2), "kind": "miststone", "sure": false, "seat": true},
+	{"id": "sanctuary_trail", "region": "sanctuary", "at": Vector2(15.2, 26.8), "kind": "miststone", "sure": true, "seat": true},
+	{"id": "sanctuary_bridge", "region": "sanctuary", "at": Vector2(4.4, 27.2), "kind": "miststone", "sure": false, "seat": true},
+	{"id": "sanctuary_garden", "region": "sanctuary", "at": Vector2(18.8, 7.2), "kind": "miststone", "sure": false, "seat": false},
 	{"id": "hollow_rim", "region": "root_hollow", "at": Vector2(-16.6, -8.8), "kind": "verdant_shard", "sure": true, "seat": true},
 	{"id": "hollow_grove", "region": "root_hollow", "at": Vector2(-4.4, -6.6), "kind": "verdant_shard", "sure": false, "seat": true},
 	{"id": "hollow_bark", "region": "root_hollow", "at": Vector2(-13.2, -11.6), "kind": "voidglass", "sure": false, "seat": false},
@@ -97,13 +98,13 @@ const ASTRAL_SPOTS: Array[Dictionary] = [
 const OUTER_SLOTS: Array[Dictionary] = [
 	{"id": "fen_garden", "region": "emerald_fen", "at": Vector2(29.0, 20.5), "kind": "verdant_shard", "sure": true},
 	{"id": "fen_bank", "region": "emerald_fen", "at": Vector2(24.0, 7.0), "kind": "miststone", "sure": false},
-	{"id": "highland_ledge", "region": "oracle_highlands", "at": Vector2(33.5, -33.0), "kind": "aetherite", "sure": true},
+	{"id": "highland_ledge", "region": "oracle_highlands", "at": Vector2(-22.4, -44.0), "kind": "aetherite", "sure": true},
 	{"id": "briar_camp", "region": "briar_deep", "at": Vector2(-32.0, -5.2), "kind": "verdant_shard", "sure": false},
 	{"id": "briar_grotto", "region": "briar_deep", "at": Vector2(-25.0, -24.5), "kind": "voidglass", "sure": true},
-	{"id": "ruins_shore", "region": "sunken_ruins", "at": Vector2(2.4, 21.4), "kind": "aetherite", "sure": false},
+	{"id": "ruins_shore", "region": "sunken_ruins", "at": Vector2(-5.0, 33.4), "kind": "aetherite", "sure": false},
 ]
-## Where the castle stands now. What the old citadel had in there gives way to the anchors.
-const CASTLE := Rect2(8.0, -28.0, 20.0, 16.0)
+## This near the citadel's rock, or in it, what the old citadel had gives way to the anchors.
+const OFF_CITADEL := 1.5
 const CASTLE_REGION := "citadel"
 
 const CRYSTAL_SHADER := "shader_type spatial;
@@ -568,6 +569,11 @@ func setup(ground_fn: Callable, walkable_fn := Callable(), blocked_fn := Callabl
 		add_child(beam)
 
 
+## Whether the mountain, and the castle in it, has taken this spot.
+static func is_in_citadel(at: Vector2) -> bool:
+	return Layout.citadel_distance(at.x, at.y) < OFF_CITADEL
+
+
 # The run
 
 ## Clears what the last run left and grows this run's crystals. The same seed always grows
@@ -578,7 +584,7 @@ func spawn_expedition(run_seed: int) -> void:
 	_rng.seed = hash([run_seed, "crystals"])
 	var slots := SLOTS
 	if not _extra_anchors.is_empty():
-		slots = SLOTS.filter(func(slot: Dictionary) -> bool: return not CASTLE.has_point(slot.at)) + OUTER_SLOTS
+		slots = SLOTS.filter(func(slot: Dictionary) -> bool: return not is_in_citadel(slot.at)) + OUTER_SLOTS
 	for slot in slots:
 		var kind: String = slot.kind
 		var roll := _rng.randf()

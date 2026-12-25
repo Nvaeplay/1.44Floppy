@@ -1021,7 +1021,7 @@ func _on_item_dropped(item_id: String, qty: int, rarity: String, value: int) -> 
 
 func _step_sound(dt: float) -> void:
 	_sync_ascii_audio()
-	audio.set_indoor_floor(cur_floor)
+	audio.set_indoor_floor(cur_floor, castle.get_dais_pos())
 	var at := player.visual_position()
 	_stride += player.velocity.length() * dt
 	if _stride >= (SPRINT_STRIDE if player.sprinting else WALK_STRIDE):

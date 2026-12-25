@@ -36,16 +36,16 @@ const RITUAL_FADE := 0.35
 
 ## `yaw` is in degrees, the way the front looks. `tier` picks the loot table.
 const CHESTS: Array[Dictionary] = [
-	{"id": "chest_citadel", "region": "citadel", "at": Vector2(16.2, -15.4), "yaw": -45.0, "tier": "citadel", "title": "Citadel Reliquary"},
+	{"id": "chest_citadel", "region": "citadel", "at": Vector2(18.8, -9.0), "yaw": -45.0, "tier": "citadel", "title": "Citadel Reliquary"},
 	{"id": "chest_hollow", "region": "root_hollow", "at": Vector2(-7.6, -6.1), "yaw": -24.0, "tier": "root_hollow", "title": "Goblin Hoard"},
 	{"id": "chest_cove", "region": "waystone_cove", "at": Vector2(-7.1, 7.9), "yaw": -24.0, "tier": "waystone_cove", "title": "Drowned Strongbox"},
-	{"id": "chest_sanctuary", "region": "sanctuary", "at": Vector2(14.2, 13.6), "yaw": -105.0, "tier": "sanctuary", "title": "Pilgrim's Chest"},
+	{"id": "chest_sanctuary", "region": "sanctuary", "at": Vector2(13.6, 29.5), "yaw": 200.0, "tier": "sanctuary", "title": "Pilgrim's Chest"},
 ]
 ## These join in when setup() is given the castle's chests. The two in the briar stand where the
 ## scenery has its own, which the lab hides but nobody can walk through.
 const OUTER_CHESTS: Array[Dictionary] = [
-	{"id": "chest_fen", "region": "emerald_fen", "at": Vector2(34.4, 15.4), "yaw": -56.0, "tier": "emerald_fen", "title": "Herbalist's Coffer"},
-	{"id": "chest_highlands", "region": "oracle_highlands", "at": Vector2(7.0, -35.4), "yaw": 90.0, "tier": "oracle_highlands", "title": "Stargazer's Cache"},
+	{"id": "chest_fen", "region": "emerald_fen", "at": Vector2(35.6, 17.6), "yaw": 200.0, "tier": "emerald_fen", "title": "Herbalist's Coffer"},
+	{"id": "chest_highlands", "region": "oracle_highlands", "at": Vector2(-19.6, -51.9), "yaw": 90.0, "tier": "oracle_highlands", "title": "Stargazer's Cache"},
 	{"id": "chest_briar", "region": "briar_deep", "at": Vector2(-34.6, -26.0), "yaw": 20.0, "tier": "briar_deep", "title": "Grotto Strongbox"},
 	{"id": "chest_briar_camp", "region": "briar_deep", "at": Vector2(-34.3, -2.1), "yaw": 120.0, "tier": "briar_deep", "title": "Raiders' Plunder"},
 	{"id": "chest_ruins", "region": "sunken_ruins", "at": Vector2(-15.0, 33.6), "yaw": 180.0, "tier": "sunken_ruins", "title": "Abbot's Chest"},
@@ -191,7 +191,7 @@ func spawn_expedition(run_seed: int) -> void:
 	expedition_seed = run_seed
 	var posts := CHESTS.duplicate()
 	if not _extra_chests.is_empty():
-		posts = posts.filter(func(post: Dictionary) -> bool: return not Crystals.CASTLE.has_point(post.at))
+		posts = posts.filter(func(post: Dictionary) -> bool: return not Crystals.is_in_citadel(post.at))
 		posts.append_array(OUTER_CHESTS)
 	for anchor: Dictionary in _extra_chests:
 		posts.append({"id": anchor.id, "region": Crystals.CASTLE_REGION, "pos": anchor.pos, "yaw": rad_to_deg(anchor.yaw),

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Captures phase 6 on the GPU, overlay and all: six 1920x1080 pictures of the workshops in the
-## sanctuary, the Safe Pocket, Oracle's Bastion in both art versions, and magic in the briar.
+## sanctuary, the Safe Pocket, the Citadel in both art versions, and magic in the briar.
 ##
 ## Usage:
 ##   godot --path K:\Data\Code\Claude\1.44Floppy\game --windowed --resolution 1280x720 \
@@ -12,6 +12,7 @@ extends SceneTree
 const Main := preload("res://cozy_lab/scripts/cozy_main.gd")
 const CameraRig := preload("res://cozy_lab/scripts/cozy_camera_rig.gd")
 const Layout := preload("res://cozy_lab/scripts/cozy_layout.gd")
+const Castle := preload("res://cozy_lab/scripts/cozy_castle.gd")
 const Style := preload("res://cozy_lab/scripts/cozy_style.gd")
 
 const SCENE := "res://cozy_lab/cozy_lab.tscn"
@@ -35,36 +36,38 @@ const GOLD := 640
 const STANDING := 140
 
 ## What stands where in the pictures of the hub and of the castle.
-const WORKSHOPS := {"tailor": Vector3(11.6, 1.6, 9.2), "cauldron": Vector3(5.4, 1.3, 11.8), "lectern": Vector3(8.6, 1.5, 14.6)}
+const WORKSHOPS := {"tailor": Vector3(19.0, 1.6, 14.6), "cauldron": Vector3(5.6, 1.3, 14.4), "lectern": Vector3(12.2, 1.5, 23.2)}
+## The castle in its own frame.
 const BASTION := {
-	"gate": Vector3(15.0, 4.5, -12.2), "summit": Vector3(18.0, 20.0, -20.0), "west flank": Vector3(7.0, 9.0, -18.0),
-	"east flank": Vector3(29.0, 9.0, -18.0),
+	"gate": Vector3(0.0, 9.0, 0.0), "tower": Vector3(-27.7, 32.7, -6.5), "west flank": Vector3(-18.0, 12.0, 1.5),
+	"east flank": Vector3(18.0, 12.0, 1.5),
 }
 
 ## `ticks` run from posing a shot to its picture. `v2` picks the art version and `card` what is
 ## open over the world. `stolen` goes into the burrow there, and `snare` is where a ring goes
 ## down SNARE_AT ticks before the picture, with a thrust at THRUST_AT and a thief caught in it. `shows` are the spots
-## that have to be in the picture, give or take `spare` meters of what they are part of.
+## that have to be in the picture, give or take `spare` meters of what they are part of, and
+## `castle` more of them in its own frame.
 const SHOTS: Array[Dictionary] = [
 	{
-		"id": "01_sanctuary_hub_v2", "at": Vector2(5.3, 7.57), "yaw": -123.2, "pitch": -14.0, "ticks": 90, "v2": true,
+		"id": "01_sanctuary_hub_v2", "at": Vector2(10.5, 28.5), "yaw": -8.0, "pitch": -8.0, "ticks": 90, "v2": true,
 		"shows": WORKSHOPS, "spare": 2.0,
 	},
 	{
-		"id": "02_tab_safe_pocket_painted_icons", "at": Vector2(5.3, 7.57), "yaw": -123.2, "pitch": -14.0, "ticks": 90, "v2": true,
+		"id": "02_tab_safe_pocket_painted_icons", "at": Vector2(10.5, 28.5), "yaw": -8.0, "pitch": -8.0, "ticks": 90, "v2": true,
 		"card": "satchel", "shows": {}, "spare": 0.0,
 	},
 	{
-		"id": "03_hub_modal_ui", "at": Vector2(5.3, 7.57), "yaw": -123.2, "pitch": -14.0, "ticks": 90, "v2": true,
+		"id": "03_hub_modal_ui", "at": Vector2(10.5, 28.5), "yaw": -8.0, "pitch": -8.0, "ticks": 90, "v2": true,
 		"card": "cauldron", "shows": {}, "spare": 0.0,
 	},
 	{
-		"id": "04_mountainside_castle_v2", "at": Vector2(10.5, 0.5), "yaw": -20.3, "pitch": 10.0, "ticks": 90, "v2": true,
-		"shows": BASTION, "spare": 9.0,
+		"id": "04_mountainside_castle_v2", "at": Vector2(3.2, 4.0), "yaw": -35.0, "pitch": 16.0, "ticks": 90, "v2": true,
+		"shows": {}, "castle": BASTION, "spare": 6.0,
 	},
 	{
-		"id": "05_mountainside_castle_v1_compare", "at": Vector2(10.5, 0.5), "yaw": -20.3, "pitch": 10.0, "ticks": 90, "v2": false,
-		"shows": BASTION, "spare": 9.0,
+		"id": "05_mountainside_castle_v1_compare", "at": Vector2(3.2, 4.0), "yaw": -35.0, "pitch": 16.0, "ticks": 90, "v2": false,
+		"shows": {}, "castle": BASTION, "spare": 6.0,
 	},
 	{
 		"id": "06_spells_burrow_melee", "at": Vector2(-34.1, -20.0), "yaw": 120.0, "pitch": -12.0, "ticks": 90, "v2": true,
@@ -172,7 +175,8 @@ static func pose(main: Main, shot: Dictionary) -> void:
 	for item_id: String in PACKED:
 		main.inventory.add_item(item_id, PACKED[item_id])
 
-	var at := Vector3(shot.at.x, Layout.get_ground_height(shot.at.x, shot.at.y), shot.at.y)
+	# With a height it is a place in the castle.
+	var at: Vector3 = Castle.local_to_world(shot.at) if shot.at is Vector3 else Vector3(shot.at.x, Layout.get_ground_height(shot.at.x, shot.at.y), shot.at.y)
 	var yaw := deg_to_rad(shot.yaw)
 	main.player.teleport_to(at, yaw)
 	main.camera_rig.jump_to(main.player.visual_position(), yaw)
@@ -188,6 +192,14 @@ static func pose(main: Main, shot: Dictionary) -> void:
 			main.inventory_ui.cells[0].pressed.emit()
 		"cauldron":
 			main.hub_ui.open_station("cauldron")
+
+
+## Everything that has to be in the picture, and where in the world it is.
+static func spots(shot: Dictionary) -> Dictionary:
+	var found: Dictionary = shot.shows.duplicate()
+	for called: String in shot.get("castle", {}):
+		found[called] = Castle.local_to_world(shot.castle[called])
+	return found
 
 
 ## One tick of a shot, `left` ticks before its picture is done.

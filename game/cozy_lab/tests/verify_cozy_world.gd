@@ -1,7 +1,8 @@
 extends SceneTree
 ## Headless check of the cozy world: that everything loads, that every place can be walked
 ## to, that regions sleep and wake as they should, that rays, bodies and bolts agree, that
-## the castle's ground lies level and empty, and that the land beyond can be seen.
+## the court lies clear, that the citadel's rock fits the mountainside and its ways out lead
+## home, and that the land beyond can be seen.
 ##
 ##   godot --headless --path game --script res://cozy_lab/tests/verify_cozy_world.gd
 ##
@@ -20,33 +21,51 @@ const PACE := 0.2
 const STEP_UP := 0.4
 const BODY := 0.32
 
-## Walkable square metres the world must offer without the castle's own floor.
+## Walkable square metres the world must offer without the ground beneath the citadel.
 const LEAST_AREA := 4000.0
-## Where CozyCastle stands and how high, its three doors and the foot of its north ramp.
-const CASTLE := Rect2(8.0, -28.0, 20.0, 16.0)
-const DOORS := {"south door": Vector2(15.0, -11.2), "north door": Vector2(18.0, -29.2), "east door": Vector2(29.2, -18.0)}
-const CASTLE_LEVEL := 2.0
-const RAMP_FOOT := Vector2(18.0, -33.5)
-const WAYSTONES: Array[Vector2] = [Vector2(-13.6, 14.2), Vector2(26.0, -35.0)]
+## The world must stand within this many milliseconds.
+const LONGEST_BUILD := 2500
+## The ground right outside the citadel's gate and its two tunnels, and how high each lies.
+const DOORS := {"gate": Vector3(15.6, 2.0, -15.6), "east cavern tunnel": Vector3(69.0, 2.0, -6.8), "north postern": Vector3(13.2, 9.0, -75.4)}
+## This far inside the citadel's outline there is nothing but its own floor.
+const ROCK_SKIN := 0.4
+const STEEPEST_TRAIL := 0.45
+## The round court, its hearth, and how much of the court must be bare.
+const COURT := Vector2(12.2, 16.2)
+const COURT_CLEAR := 10.2
+const HEARTH_RADIUS := 1.85
+const WAYSTONES: Array[Vector2] = [Vector2(-13.6, 14.2), Vector2(-14.0, -58.0)]
 const GROTTO := Vector2(-35.0, -24.0)
 const MOTES := {"fireflies": 155, "moths": 40, "petals": 45, "mist": 40}
 
+## From the east tunnel down to the fen, and from the postern down to the moor's waystone.
+const EAST_TRAIL: Array[Vector2] = [Vector2(69, -6.8), Vector2(69.6, -2), Vector2(66, 4), Vector2(58.6, 9.4),
+	Vector2(50.4, 12.6), Vector2(42.6, 15.6), Vector2(38.4, 16.2), Vector2(34.6, 14.4), Vector2(31.4, 11.8), Vector2(28, 11)]
+const POSTERN_TRAIL: Array[Vector2] = [Vector2(13.2, -75.4), Vector2(8.6, -77.6), Vector2(3.6, -76.6), Vector2(0.6, -72.4),
+	Vector2(-3.4, -70.6), Vector2(-7.6, -69), Vector2(-8.6, -64.6), Vector2(-11.6, -61.4),
+	Vector2(-11.2, -58.4), Vector2(-14, -58)]
 ## A round trip through the four inner regions, by the bridge, the crossing and the causeway.
-const ROUND: Array[Vector2] = [Vector2(10, 12), Vector2(6, 8), Vector2(3.6, 7.4), Vector2(2.64, 5.99),
-	Vector2(5.96, -0.25), Vector2(6.3, -1.2), Vector2(7.1, -4.2), Vector2(8, -9), Vector2(3.5, -9.5),
+const ROUND: Array[Vector2] = [Vector2(12.2, 20), Vector2(9, 17), Vector2(8.6, 12.4), Vector2(5, 8.4), Vector2(3.4, 7.2),
+	Vector2(2.64, 5.99), Vector2(5.96, -0.25), Vector2(6.3, -1.2), Vector2(7.1, -4.2), Vector2(8, -8), Vector2(3.5, -9.5),
 	Vector2(-4.4, -9.5), Vector2(-9.5, -8), Vector2(-10.4, -2), Vector2(-9.5, 4.0), Vector2(-9.5, 9),
-	Vector2(-6, 10.6), Vector2(-3.3, 10.7), Vector2(3.3, 10.3), Vector2(6, 8)]
-## And one through the four outer ones: the fen, the moor, the briars and the ruins.
-const OUTER_ROUND: Array[Vector2] = [Vector2(10, 12), Vector2(12, 9.4), Vector2(14.5, 8.4), Vector2(18, 10.2),
-	Vector2(21.4, 10), Vector2(27.4, 10), Vector2(28, 11), Vector2(31, 9.4), Vector2(32, 6.8), Vector2(32, 0.8),
-	Vector2(31.6, -5), Vector2(31, -12), Vector2(31.2, -17.6), Vector2(32.2, -20.6), Vector2(36.8, -23),
-	Vector2(37.2, -27.4), Vector2(32, -31.6), Vector2(26, -35), Vector2(22, -34.2), Vector2(18, -32.4),
-	Vector2(16, -34), Vector2(7, -35.4), Vector2(0, -32.6), Vector2(-9, -31.6), Vector2(-17, -30),
-	Vector2(-22.6, -26.6), Vector2(-25, -24.5), Vector2(-26.6, -19), Vector2(-28, -14), Vector2(-31.6, -9.6),
-	Vector2(-32, -4), Vector2(-29.6, 4), Vector2(-29, 12), Vector2(-26, 20), Vector2(-20, 25.6), Vector2(-14, 29),
-	Vector2(-8.6, 30), Vector2(-3.9, 29), Vector2(2.7, 29.4), Vector2(9, 29.6), Vector2(16, 27.8),
-	Vector2(25.4, 25.8), Vector2(29, 20.5), Vector2(28.6, 17), Vector2(30, 13), Vector2(28, 11), Vector2(27.4, 10),
-	Vector2(21.4, 10), Vector2(18, 10.2), Vector2(14.5, 8.4), Vector2(12, 9.4), Vector2(10, 12)]
+	Vector2(-6, 10.6), Vector2(-3.3, 10.7), Vector2(3.3, 10.3), Vector2(5.4, 11.4), Vector2(8.6, 13.4), Vector2(9, 17), Vector2(12.2, 20)]
+## And one through the four outer ones, and up to the mouths of both tunnels: the fen, the
+## ruins, the briars and the moor, and home by the cleft and the hollow.
+const OUTER_ROUND: Array[Vector2] = [Vector2(12.2, 20), Vector2(15.4, 17), Vector2(18, 11.4), Vector2(21.4, 10), Vector2(27.4, 10),
+	Vector2(28, 11), Vector2(31.4, 11.8), Vector2(34.6, 14.4), Vector2(38.4, 16.2), Vector2(42.6, 15.6), Vector2(50.4, 12.6),
+	Vector2(58.6, 9.4), Vector2(66, 4), Vector2(69.6, -2), Vector2(69, -6.8), Vector2(69.6, -2), Vector2(66, 4),
+	Vector2(58.6, 9.4), Vector2(50.4, 12.6), Vector2(42.6, 15.6), Vector2(38.4, 16.2), Vector2(34.6, 14.4), Vector2(31.4, 11.8),
+	Vector2(30, 13), Vector2(28.6, 17), Vector2(29, 20.5), Vector2(25.4, 25.8), Vector2(16, 27.8), Vector2(9, 29.6),
+	Vector2(2.7, 29.4), Vector2(-3.9, 29), Vector2(-8.6, 30), Vector2(-14, 29), Vector2(-20, 25.6), Vector2(-26, 20),
+	Vector2(-29, 12), Vector2(-29.6, 4), Vector2(-32, -4), Vector2(-31.6, -9.6), Vector2(-28, -14), Vector2(-26.6, -19),
+	Vector2(-25, -24.5), Vector2(-22.6, -26.6), Vector2(-18.4, -31.4), Vector2(-17.2, -38), Vector2(-15.6, -44.6),
+	Vector2(-10, -50), Vector2(-11, -54.4), Vector2(-11.4, -57.2), Vector2(-14, -58), Vector2(-11.2, -58.4), Vector2(-11.6, -61.4), Vector2(-8.6, -64.6),
+	Vector2(-7.6, -69), Vector2(-3.4, -70.6), Vector2(0.6, -72.4), Vector2(3.6, -76.6), Vector2(8.6, -77.6), Vector2(13.2, -75.4),
+	Vector2(8.6, -77.6), Vector2(3.6, -76.6), Vector2(0.6, -72.4), Vector2(-3.4, -70.6), Vector2(-7.6, -69), Vector2(-8.6, -64.6),
+	Vector2(-11.6, -61.4), Vector2(-11.2, -58.4), Vector2(-14, -58), Vector2(-11.4, -57.2), Vector2(-11, -54.4), Vector2(-10, -50), Vector2(-15.6, -44.6),
+	Vector2(-17.2, -38), Vector2(-17.6, -35), Vector2(-15.2, -30), Vector2(-11.6, -25), Vector2(-9.9, -18.6), Vector2(-10, -13),
+	Vector2(-9.5, -8), Vector2(-10.4, -2), Vector2(-9.5, 4), Vector2(-9.5, 9), Vector2(-6, 10.6), Vector2(-3.3, 10.7),
+	Vector2(3.3, 10.3), Vector2(5.4, 11.4), Vector2(8.6, 13.4), Vector2(9, 17), Vector2(12.2, 20)]
 
 
 class Watch extends Logger:
@@ -62,6 +81,7 @@ class Watch extends Logger:
 
 var watch := Watch.new()
 var failures := 0
+var checks := 0
 var world: Regions
 var horizon: Horizon
 var reached := {}                       ## Vector2i -> true
@@ -81,7 +101,8 @@ func _run() -> void:
 	world = Regions.new()
 	root.add_child(world)
 	world.build()
-	note("built in %d ms" % (Time.get_ticks_msec() - began))
+	var took := Time.get_ticks_msec() - began
+	check(took < LONGEST_BUILD, "built in %d ms" % took)
 	began = Time.get_ticks_msec()
 	horizon = Horizon.new()
 	root.add_child(horizon)
@@ -98,7 +119,8 @@ func _run() -> void:
 	_check_bolts()
 	_check_lights()
 	_check_looks()
-	_check_castle_ground()
+	_check_court()
+	_check_citadel_ground()
 	_check_horizon()
 	_check_vista()
 	_check_far_land()
@@ -112,7 +134,8 @@ func _run() -> void:
 	check(watch.lines.is_empty(), "no engine errors or warnings")
 	for line in watch.lines.slice(0, 20):
 		print("        ", line)
-	print("\nALL OK" if failures == 0 else "\n%d FAILED" % failures)
+	print("\n%d checks" % checks)
+	print("ALL OK" if failures == 0 else "%d FAILED" % failures)
 	OS.remove_logger(watch)
 	quit(0 if failures == 0 else 1)
 
@@ -138,8 +161,8 @@ func _check_walk() -> void:
 	title("walk")
 	_flood(Vector2(Layout.REGIONS[0].warp_pos.x, Layout.REGIONS[0].warp_pos.z))
 	var area := reached.size() * PACE * PACE
-	var indoors := reached.keys().filter(func(cell: Vector2i) -> bool: return CASTLE.has_point(Vector2(cell) * PACE)).size() * PACE * PACE
-	check(area - indoors >= LEAST_AREA, "%.1f m2 can be walked, and %.1f more where the castle stands" % [area - indoors, indoors])
+	var indoors := reached.keys().filter(_is_in_rock).size() * PACE * PACE
+	check(area - indoors >= LEAST_AREA, "%.1f m2 can be walked, and %.1f more where the citadel stands" % [area - indoors, indoors])
 	for region in Layout.REGIONS:
 		var warp: Vector3 = region.warp_pos
 		check(is_reached(region.center), "%s centre" % region.id)
@@ -155,10 +178,9 @@ func _check_walk() -> void:
 	check(ways.size() == 2, "two waystones")
 	for k in ways.size():
 		var at := Vector2(ways[k].x, ways[k].z)
-		check(at.is_equal_approx(WAYSTONES[k]) and is_reached(at) 			and absf(ways[k].y - Layout.get_ground_height(at.x, at.y)) < 0.01, "one stands within reach at %s" % ways[k])
+		check(at.is_equal_approx(WAYSTONES[k]) and is_reached(at) and absf(ways[k].y - Layout.get_ground_height(at.x, at.y)) < 0.01, "one stands within reach at %s" % ways[k])
 	for door: String in DOORS:
-		check(is_reached(DOORS[door]), "the castle's %s" % door)
-	check(is_reached(RAMP_FOOT), "the foot of its ramp")
+		check(is_reached(Vector2(DOORS[door].x, DOORS[door].z)), "the citadel's %s" % door)
 	check(is_reached(GROTTO), "the grotto under the roots")
 	for id: String in world.chests:
 		var at: Vector3 = world.chests[id]
@@ -177,18 +199,26 @@ func _check_walk() -> void:
 	_check_trip(ROUND, "the inner round trip")
 	_check_trip(OUTER_ROUND, "the outer round trip")
 
-	# Once more with the castle's walls shut: no place may depend on a way through them.
+	# Once more with the citadel's rock shut: no place may depend on a way through it.
 	var open := reached
 	reached = {}
-	_flood(Vector2(Layout.REGIONS[0].warp_pos.x, Layout.REGIONS[0].warp_pos.z), CASTLE)
+	_flood(Vector2(Layout.REGIONS[0].warp_pos.x, Layout.REGIONS[0].warp_pos.z), true)
 	var lost: Array[String] = []
 	for region in Layout.REGIONS:
 		if not is_reached(Vector2(region.warp_pos.x, region.warp_pos.z)):
 			lost.append("%s warp" % region.id)
-	for at: Vector2 in DOORS.values() + WAYSTONES + [GROTTO, RAMP_FOOT]:
+	for at: Vector3 in DOORS.values():
+		if not is_reached(Vector2(at.x, at.z)):
+			lost.append(str(at))
+	for at: Vector2 in WAYSTONES + [GROTTO]:
 		if not is_reached(at):
 			lost.append(str(at))
-	check_none(lost, "every warp, door, waystone and the grotto can be reached round the castle")
+	check_none(lost, "every warp, door, waystone and the grotto can be reached round the citadel")
+	# Stepping out of a tunnel must not be stepping into a pocket.
+	for door: String in DOORS:
+		reached = {}
+		_flood(Vector2(DOORS[door].x, DOORS[door].z), true)
+		check(is_reached(Vector2(Layout.REGIONS[0].warp_pos.x, Layout.REGIONS[0].warp_pos.z)), "from the %s one can walk home" % door)
 	reached = open
 
 
@@ -264,9 +294,9 @@ func _check_streaming() -> void:
 			"%s: %d / %d awake" % [region.id, awake.size(), status.total])
 		_check_asleep(awake)
 
-	check(_stream_along(ROUND, 20) == ["sanctuary", "citadel", "root_hollow", "waystone_cove", "sanctuary"],
+	check(_stream_along(ROUND, 24) == ["sanctuary", "citadel", "root_hollow", "waystone_cove", "sanctuary"],
 		"the inner round trip passes all four in turn")
-	var seen := _stream_along(OUTER_ROUND, 30)
+	var seen := _stream_along(OUTER_ROUND, 48)
 	check(["emerald_fen", "oracle_highlands", "briar_deep", "sunken_ruins"].all(seen.has) and seen[-1] == "sanctuary",
 		"the outer round trip passes %s" % [seen])
 	world.set_load_all(true)
@@ -319,7 +349,7 @@ func _check_rays() -> void:
 	var wrong: Array[String] = []
 	var tried := 0
 	while tried < 1200:
-		var at := Vector2(rng.randf_range(-41, 41), rng.randf_range(-41, 41))
+		var at := Vector2(Layout.WEST + rng.randf() * Layout.CELL * (Layout.COLUMNS - 1), Layout.NORTH + rng.randf() * Layout.CELL * (Layout.ROWS - 1))
 		if Layout.edge_distance(at.x, at.y) < 0.5 or world._near_solid(at, 0.05) or world._near_deck(at, 0.05):
 			continue
 		tried += 1
@@ -359,8 +389,8 @@ func _cast(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dict
 
 func _check_bolts() -> void:
 	title("bolts")
-	check(not world.is_solid_bolt_obstacle(Vector3(6, 1.6, 8)), "open air is open")
-	check(world.is_solid_bolt_obstacle(Vector3(6, 0.2, 8)), "the ground is not")
+	check(not world.is_solid_bolt_obstacle(Vector3(9, 1.6, 13)), "open air is open")
+	check(world.is_solid_bolt_obstacle(Vector3(9, 0.2, 13)), "the ground is not")
 	var deck := Layout.get_deck("bridge")
 	var top := world._deck_spot(deck, 0.5, 0.0)
 	check(world.is_solid_bolt_obstacle(top + Vector3.DOWN * 0.2), "the bridge is solid")
@@ -368,7 +398,7 @@ func _check_bolts() -> void:
 	check(not world.is_solid_bolt_obstacle(top + Vector3.DOWN * 1.2), "and under it")
 	var began := Time.get_ticks_usec()
 	for k in 10000:
-		world.is_solid_bolt_obstacle(Vector3(k % 80 - 40, 1.5, k % 77 - 38))
+		world.is_solid_bolt_obstacle(Vector3(k % 124 - 42, 1.5, k % 127 - 84))
 	note("%.1f us for a bolt check" % ((Time.get_ticks_usec() - began) / 10000.0))
 
 
@@ -389,7 +419,7 @@ func _check_lights() -> void:
 	check(shadows <= 2, "at most two cast shadows")
 	var began := Time.get_ticks_usec()
 	for k in 300:
-		world.update_streaming(Vector3(6, 0.4, 8), TICK)
+		world.update_streaming(Vector3(12.2, 0.4, 20), TICK)
 		world.step(TICK)
 	note("%.2f ms a tick" % ((Time.get_ticks_usec() - began) / 300000.0))
 
@@ -416,45 +446,130 @@ func _check_looks() -> void:
 	check(not world.reveal_materials.has(shared) and shared.shader.resource_path != "", "the province's paint is untouched")
 
 
-# The castle's ground
+# The court and the citadel's ground
 
-## CozyCastle builds the walls. The world owes it level ground with nothing on it, and a
-## clear way down from its north door.
-func _check_castle_ground() -> void:
-	title("castle ground")
-	var uneven: Array[String] = []
+## The hub builds the hearth and the workshops. The world owes it a level, dry court with
+## nothing on it, and wide ways out to its four neighbours.
+func _check_court() -> void:
+	title("court")
+	var low := INF
+	var high := -INF
 	var taken: Array[String] = []
-	for j in 81:
-		for i in 101:
-			var at := CASTLE.position + Vector2(i, j) * 0.2
-			var y := Layout.get_ground_height(at.x, at.y)
-			if absf(y - CASTLE_LEVEL) > 0.005 or not is_nan(Layout.deck_height(at.x, at.y)):
-				uneven.append("%s is %.2f up" % [at, y])
-			if world.is_blocked(at.x, at.y, 0.0):
+	var wet: Array[String] = []
+	for k in 103:
+		for turn in 120:
+			var at := COURT + Vector2.from_angle(TAU * turn / 120.0) * k * 0.1
+			# The brook to the north comes this near, and is no obstacle of ours.
+			if Layout.is_walkable(at.x, at.y) and world.is_blocked(at.x, at.y, 0.0):
 				taken.append(str(at))
-	check_none(uneven, "its ground lies level at %.1f m" % CASTLE_LEVEL)
-	check_none(taken, "nothing solid stands on it")
+			if k > 96:
+				continue
+			var y := Layout.get_ground_height(at.x, at.y)
+			low = minf(low, y)
+			high = maxf(high, y)
+			if Layout.is_in_water(at.x, at.y) or Layout.lower_shore(at.x, at.y) < 0.0:
+				wet.append(str(at))
+	check(low > 0.38 and high < 0.42, "it lies level, %.3f to %.3f m up" % [low, high])
+	check_none(wet, "and dry")
+	check_none(taken, "nothing solid stands within %.1f m of the hearth" % COURT_CLEAR)
 
+	var clutter: Array[String] = []
+	for id: String in Regions.DRESSING:
+		for piece: Array in Regions.DRESSING[id]:
+			if Vector2(piece[1], piece[2]).distance_to(COURT) < COURT_CLEAR:
+				clutter.append("%s in %s" % [piece[0], id])
+	for tree in world.trees:
+		if COURT.distance_to(tree[1]) < COURT_CLEAR:
+			clutter.append("%s at %s" % [tree[0], tree[1]])
+	check_none(clutter, "no set piece and no tree does")
+
+	var warp: Vector3 = Layout.REGIONS[0].warp_pos
+	check(COURT.distance_to(Vector2(warp.x, warp.z)) >= HEARTH_RADIUS + 1.6, "one arrives clear of the hearth")
+	# Three wizards abreast, from the hearth's step to each way out.
+	var ways := {"Moonlit Bridge": Vector2(3.6, 7.0), "West Causeway": Vector2(4.6, 11.0), "East Fen": Vector2(20.4, 10.4), "South Ruins": Vector2(7.6, 24.8)}
+	for way: String in ways:
+		var to: Vector2 = ways[way]
+		var out := (to - COURT).normalized()
+		var from := COURT + out * (HEARTH_RADIUS + 0.4)
+		var shut: Array[String] = []
+		for k in 41:
+			for side: float in [-1.0, 0.0, 1.0]:
+				var at := from.lerp(to, k / 40.0) + out.orthogonal() * side
+				if world.is_blocked(at.x, at.y, BODY):
+					shut.append(str(at))
+		check_none(shut, "the way to the %s is wide open" % way)
+
+	# From the hearth one looks up the bridge to the citadel's gate.
+	var eye := Vector3(COURT.x, 0.4 + 1.9, COURT.y)
+	var gate := Layout.CITADEL_ORIGIN + Vector3.UP * 7.0
+	var hidden: Array[String] = []
+	for k in 200:
+		var at := eye.lerp(gate, k / 200.0)
+		if world.is_solid_bolt_obstacle(at):
+			hidden.append(str(at))
+	for crown in _crowns():
+		if crown.intersects_segment(eye, gate) != null:
+			hidden.append("a tree at %s" % crown.get_center())
+	check_none(hidden, "nothing hides the citadel's gate from the hearth")
+
+
+## CozyCastle builds the rock and the halls. The world owes it nothing standing in them,
+## ground that stays under its floors, and two gentle trails from its tunnels.
+func _check_citadel_ground() -> void:
+	title("citadel ground")
 	var ours: Array[String] = []
 	for id: String in Regions.DRESSING:
 		for piece: Array in Regions.DRESSING[id]:
-			if String(piece[0]).begins_with("citadel_") or piece[0] == "castle" or CASTLE.has_point(Vector2(piece[1], piece[2])):
+			if String(piece[0]).begins_with("citadel_") or piece[0] == "castle":
 				ours.append("%s in %s" % [piece[0], id])
+			if Layout.citadel_distance(piece[1], piece[2]) < 0.6:
+				ours.append("%s %.1f m from the rock, in %s" % [piece[0], Layout.citadel_distance(piece[1], piece[2]), id])
 	for model: String in world._models:
 		if model.begins_with("citadel_") or model == "castle":
 			ours.append(model)
 	for tree in world.trees:
-		if CASTLE.grow(0.5).has_point(tree[1]):
+		if Layout.citadel_distance(tree[1].x, tree[1].y) < 0.6:
 			ours.append("%s at %s" % [tree[0], tree[1]])
-	check_none(ours, "the old citadel is gone and nothing took its place")
+	for solid in world._solids:
+		if Layout.citadel_distance(solid.x, solid.z) < 0.3:
+			ours.append("a solid at (%.1f, %.1f)" % [solid.x, solid.z])
+	check_none(ours, "nothing of ours stands in the rock")
 
-	var shut: Array[String] = []
-	for k in 28:
-		for side: float in [-1.4, 0.0, 1.4]:
-			var at := Vector2(RAMP_FOOT.x + side, CASTLE.position.y - k * 0.2)
-			if world.is_blocked(at.x, at.y, 0.3) or Layout.get_ground_height(at.x, at.y) > 3.05:
-				shut.append(str(at))
-	check_none(shut, "the ramp's way north is clear and nothing rises through it")
+	# Its floors, in its own space: from, to, and how high. The vestibule climbs from 2 to 4.
+	var over: Array[String] = []
+	for hall: Array in [[Vector2(-6.2, -18.0), Vector2(6.2, 0.0), 2.0], [Vector2(-23.0, -54.0), Vector2(23.0, -18.0), 2.0],
+			[Vector2(23.0, -33.5), Vector2(44.0, -28.5), 2.0], [Vector2(-44.0, -42.5), Vector2(-23.0, -37.5), 9.0]]:
+		var from: Vector2 = hall[0]
+		var size: Vector2 = hall[1] - from
+		for j in ceili(size.y * 2.0) + 1:
+			for i in ceili(size.x * 2.0) + 1:
+				var local := from + Vector2(minf(i * 0.5, size.x), minf(j * 0.5, size.y))
+				var at := Vector2(16.0, -16.0) + Vector2(local.x - local.y, local.x + local.y) * sqrt(0.5)
+				if Layout.edge_distance(at.x, at.y) > -0.4 and Layout.terrain_height(at.x, at.y) > hall[2] + 0.03:
+					over.append("%s is %.2f up" % [local, Layout.terrain_height(at.x, at.y)])
+	check_none(over, "the ground stays under every floor in it")
+
+	for door: String in DOORS:
+		var at: Vector3 = DOORS[door]
+		check(absf(Layout.get_ground_height(at.x, at.z) - at.y) < 0.1 and absf(Layout.citadel_distance(at.x, at.z)) < 1.0,
+			"the %s opens on ground %.2f m up" % [door, Layout.get_ground_height(at.x, at.z)])
+	for trail: Array in [["the east trail", EAST_TRAIL, 2.0, 0.6], ["the postern trail", POSTERN_TRAIL, 9.0, 3.0]]:
+		var line: Array[Vector2] = trail[1]
+		var steepest := 0.0
+		for k in line.size() - 1:
+			for i in 40:
+				var at := line[k].lerp(line[k + 1], i / 40.0)
+				steepest = maxf(steepest, Layout.slope_at(at.x, at.y))
+		check(steepest < STEEPEST_TRAIL, "%s is never steeper than %.2f" % [trail[0], steepest])
+		var top := Layout.get_ground_height(line[0].x, line[0].y)
+		var foot := Layout.get_ground_height(line[-1].x, line[-1].y)
+		check(absf(top - trail[2]) < 0.1 and absf(foot - trail[3]) < 0.25, "and runs from %.2f down to %.2f" % [top, foot])
+	var stone := WAYSTONES[1]
+	check(Layout.citadel_distance(stone.x, stone.y) >= 4.0, "the moor's waystone is %.1f m clear of the rock" % Layout.citadel_distance(stone.x, stone.y))
+
+
+func _is_in_rock(cell: Vector2i) -> bool:
+	return Layout.citadel_distance(cell.x * PACE, cell.y * PACE) < -ROCK_SKIN
 
 
 # The horizon
@@ -582,7 +697,7 @@ func _is_in_sight(eye: Vector3, target: Vector3) -> bool:
 	# The far citadel's own walls are up to 9 m in front of the points looked for.
 	while along < far - 9.0:
 		var at := eye + way * along
-		if maxf(absf(at.x), absf(at.z)) < Layout.HALF and Layout.edge_distance(at.x, at.z) > -0.4 \
+		if Layout.edge_distance(at.x, at.z) > -0.4 \
 				and world.is_solid_bolt_obstacle(at):
 			return false
 		var land := horizon.surface(at.x, at.z)
@@ -643,7 +758,8 @@ func _check_far_land() -> void:
 
 # Walking
 
-func _flood(from: Vector2, shut := Rect2()) -> void:
+## Spreads from a spot to wherever a wizard could walk, with the citadel's rock open or shut.
+func _flood(from: Vector2, shut := false) -> void:
 	var start := Vector2i((from / PACE).round())
 	var queue: Array[Vector2i] = [start]
 	var heights := {start: _ground(start)}
@@ -652,7 +768,7 @@ func _flood(from: Vector2, shut := Rect2()) -> void:
 		var cell: Vector2i = queue.pop_back()
 		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var next := cell + way
-			if reached.has(next) or shut.has_point(Vector2(next) * PACE) or world.is_blocked(next.x * PACE, next.y * PACE, BODY):
+			if reached.has(next) or (shut and _is_in_rock(next)) or world.is_blocked(next.x * PACE, next.y * PACE, BODY):
 				continue
 			var y := _ground(next)
 			if absf(y - heights[cell]) > STEP_UP:
@@ -700,6 +816,7 @@ func note(text: String) -> void:
 
 func check(passed: bool, text: String) -> void:
 	print("  ok  " if passed else "FAIL  ", text)
+	checks += 1
 	failures += int(not passed)
 
 

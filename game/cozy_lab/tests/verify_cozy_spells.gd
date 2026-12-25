@@ -673,18 +673,35 @@ func _check_land() -> void:
 		check(some, "%s has room to blink from its warp" % region.id)
 
 
+## A direction in the citadel's own frame, out in the world.
+func _castle_way(way: Vector3) -> Vector3:
+	return (Castle.local_to_world(way) - Castle.local_to_world(Vector3.ZERO)).normalized()
+
+
+## The hollow under a spiral stair is walled in: flat floor, but nobody ever stands there.
+func _is_under_stair(at: Vector3, story: int) -> bool:
+	for stair in Castle.STAIRS:
+		var off := Vector2(at.x - stair.x, at.z - stair.z)
+		if stair.floor == story and off.length() < Castle.STAIR_OUT + 0.3 and fposmod(-off.angle(), TAU) < Castle.CLIMB:
+			return true
+	return false
+
+
 func _check_castle() -> void:
 	title("the real castle")
 	_join()
+	var step := (Castle.FOOT.size - Vector2.ONE) / Vector2(26, 20)
 	for story in range(1, 4):
 		var wrong: Array[String] = []
 		var lengths: Array[float] = []
-		var floor_y := Castle.FLOOR_Y[story]
+		var floor_y := Castle.local_to_world(Vector3.UP * Castle.FLOOR_Y[story]).y
 		var spots := 0
 		for i in 27:
 			for j in 21:
-				var from := Vector3(Castle.FOOT.position.x + 0.4 + i * 0.75, floor_y, Castle.FOOT.position.y + 0.4 + j * 0.75)
-				if absf(castle.height_at(from.x, from.z, floor_y) - floor_y) > 0.01 or not _is_open(from):
+				var spot := Castle.FOOT.position + Vector2.ONE * 0.5 + step * Vector2(i, j)
+				var place := Vector3(spot.x, Castle.FLOOR_Y[story], spot.y)
+				var from := Castle.local_to_world(place)
+				if _is_under_stair(place, story) or absf(castle.height_at(from.x, from.z, floor_y) - floor_y) > 0.01 or not _is_open(from):
 					continue
 				spots += 1
 				_try_around(from, wrong, lengths)
@@ -694,27 +711,36 @@ func _check_castle() -> void:
 						wrong.append("%s leaves the castle at %s" % [from, dest])
 		check(spots > 100 and lengths.max() > 4.49, "floor %d: %d spots, %d blinks" % [story, spots, lengths.size()])
 		check_none(wrong, "  none through a wall, a floor or over the parapet")
-	var ledge := spells.cast_phase_blink(Vector3(12.2, Castle.FLOOR_Y[3], -13.6), Vector3.BACK, Castle.FLOOR_Y[3])
-	check(ledge.ok and is_equal_approx(ledge.dest.y, Castle.FLOOR_Y[3]) and Castle.BALCONY.has_point(Vector2(ledge.dest.x, ledge.dest.z)), "nobody blinks off the battlement")
-	var ramp := spells.cast_phase_blink(Vector3(18.0, 6.2, -27.0), Vector3.FORWARD, 6.2)
-	near(ramp.dest.y, castle.height_at(18.0, -31.5, ramp.dest.y), 1e-3, "over the skybridge it runs down the ramp")
-	check(is_equal_approx(ramp.dist, 4.5) and ramp.dest.y < 5.2, "  all the way")
-	var under := Vector3(18.0, Layout.get_ground_height(18.0, -29.15), -29.15)
-	var beneath := spells.cast_phase_blink(under, Vector3.RIGHT, under.y)
-	check(beneath.ok and beneath.dest.y < 3.5, "beneath the ramp it stays on the ground")
+	var edge := Castle.local_to_world(Vector3(0.0, Castle.F3, -8.5))
+	var ledge := spells.cast_phase_blink(edge, _castle_way(Vector3.BACK), edge.y)
+	var end := Castle.world_to_local(ledge.dest)
+	check(ledge.ok and ledge.dist < 4.0 and absf(end.y - Castle.F3) < 1e-3 and Castle.BALCONY.has_point(Vector2(end.x, end.z)), "nobody blinks off the overlook")
+	var brow := Castle.local_to_world(Vector3(0.0, Castle.CAVERN_TOP, Castle.ENTRY.end.y))
+	var ramp := spells.cast_phase_blink(brow, _castle_way(Vector3.FORWARD), brow.y)
+	near(ramp.dest.y, castle.height_at(ramp.dest.x, ramp.dest.z, ramp.dest.y), 1e-3, "from the cavern it runs down the ramp")
+	check(is_equal_approx(ramp.dist, 4.5) and ramp.dest.y < brow.y - 1.0, "  all the way into the Grand Hall")
+	var under := Castle.local_to_world(Vector3(0.0, 0.0, -12.0))
+	under.y = castle.height_at(under.x, under.z, brow.y)
+	var beneath := spells.cast_phase_blink(under, _castle_way(Vector3.BACK), under.y)
+	check(beneath.ok and beneath.dest.y < under.y, "beneath the overlook it stays on the cavern floor")
+	for tunnel: Array in [["east", Vector3(40.0, Castle.F1, Castle.EAST_TUNNEL.get_center().y), Vector3.RIGHT],
+			["north", Vector3(-40.0, Castle.F2, Castle.POSTERN.get_center().y), Vector3.LEFT]]:
+		var from := Castle.local_to_world(tunnel[1])
+		var out := spells.cast_phase_blink(from, _castle_way(tunnel[2]), from.y)
+		check(is_equal_approx(out.dist, 4.5) and not castle.contains_xz(out.dest.x, out.dest.z), "out of the %s tunnel it lands on open land" % tunnel[0])
 
 
 func _check_castle_snare() -> void:
 	title("snares in the castle")
 	_join()
 	for story in range(1, 4):
-		var y := Castle.FLOOR_Y[story]
-		var staff := Vector3(18.0, y + 1.2, -26.0)
-		var spot := Vector3(18.0, y, -24.5)
+		var spot := Castle.local_to_world(Vector3(4.5, Castle.FLOOR_Y[story], -31.5))
+		var staff := Castle.local_to_world(Vector3(4.5, Castle.FLOOR_Y[story] + 1.2, -30.0))
+		var y := spot.y
 		near(spells.cast_aether_snare(staff, spot).center.y, y, 1e-3, "floor %d: at the floor it lies on it" % story)
 		near(spells.cast_aether_snare(staff, spot + Vector3.UP * 1.3).center.y, y, 1e-3, "  at a chest too")
 		if story < 3:
-			var ceiling := Vector3(18.0, Castle.FLOOR_Y[story + 1] - Castle.SLAB, -24.5)
+			var ceiling := Castle.local_to_world(Vector3(4.5, Castle.FLOOR_Y[story + 1] - Castle.SLAB, -31.5))
 			near(spells.cast_aether_snare(staff, ceiling).center.y, y, 1e-3, "  and at the ceiling, not on the floor above")
 	check(Spells.SNARE_DROP > Castle.SLAB and Spells.SNARE_DROP < Castle.STEP_REACH, "whatever the slabs and steps are")
 
