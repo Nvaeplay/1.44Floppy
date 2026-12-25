@@ -41,11 +41,15 @@ const SPRINT_STRIDE := 1.75
 ## The same complaint is not made again this soon, in seconds.
 const NO_MANA_GAP := 0.5
 const FULL_GAP := 2.0
+## Nor does anyone speak up again this soon.
+const CHANT_GAP := 10.0
+const WHISPER_GAP := 15.0
+const WHISPERS: Array[String] = ["voice_hacker_whisper_1", "voice_hacker_whisper_2"]
 const EAR_HEIGHT := 1.4
 const FLAME_HEIGHT := 1.2
 const AUDIO_FADE_MSEC := 80
 ## What still answers while the satchel is open.
-const SATCHEL_KEYS: Array[Key] = [KEY_TAB, KEY_ESCAPE, KEY_B, KEY_QUOTELEFT, KEY_V, KEY_G, KEY_F11]
+const SATCHEL_KEYS: Array[Key] = [KEY_TAB, KEY_ESCAPE, KEY_B, KEY_QUOTELEFT, KEY_V, KEY_G, KEY_N, KEY_F11]
 
 # The valley runs further out than the rig and the styles reckon with on their own.
 const PERSPECTIVE_FAR := 450.0
@@ -88,6 +92,10 @@ var _interact_spent := false        ## F has done its work and has to be let go 
 var _stride := 0.0                  ## walked since the last footfall
 var _no_mana_wait := 0.0
 var _full_wait := 0.0
+var _chant_wait := 0.0
+var _whisper_wait := 0.0
+var _whispers := 0                  ## so far
+var _ascii_heard := -1              ## the ASCII mode the audio was last told of
 var _fires: Array[Vector3] = []
 
 @onready var world_view: SubViewportContainer = $WorldView
@@ -144,6 +152,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_window)
 	set_style(Style.Style.HYBRID)
 	_apply_reveal()
+	_sync_ascii_audio()
 	_arrive()
 
 
@@ -217,6 +226,8 @@ func step(dt: float, move_input := Vector2.ZERO, sprint := false, cursor_overrid
 	_hurt = false
 	_no_mana_wait = maxf(0.0, _no_mana_wait - dt)
 	_full_wait = maxf(0.0, _full_wait - dt)
+	_chant_wait = maxf(0.0, _chant_wait - dt)
+	_whisper_wait = maxf(0.0, _whisper_wait - dt)
 	_step_bolts(dt)
 
 	if _is_overlay_up():
@@ -298,6 +309,8 @@ func _cast(origin: Vector3, dir: Vector3, spell: Dictionary) -> void:
 	var ahead := BURST_AHEAD if camera_rig.mode == CameraRig.Mode.FIRST_PERSON else 0.0
 	ascii.spawn_spell_burst(origin + dir * ahead, BURST_GLYPHS)
 	audio.play_spell_event("cast", spell.id, origin)
+	if spell.id == "aether_surge" and _chant_wait <= 0.0 and _say("voice_wizard_chant"):
+		_chant_wait = CHANT_GAP
 
 
 func _step_bolts(dt: float) -> void:
@@ -358,6 +371,7 @@ func _interact(dt: float, hold: bool) -> void:
 	audio.update_crystal_audio(dt, siphon.nearest_dist, siphon.nearest_tier, siphon.is_siphoning, siphon.progress,
 		siphon.nearest_pos)
 	audio.update_extraction_audio(dt, find.is_channeling, find.extraction_progress, find.threat_nearby, loot.waystone_pos)
+	audio.set_tension_active((find.is_channeling or find.threat_nearby) and not hud.summary_panel.visible)
 	if find.extraction_completed:
 		_extract()
 	hud.set_prompt({} if _is_overlay_up() else _find_prompt(), find.threat_nearby)
@@ -469,6 +483,7 @@ func _on_item_dropped(item_id: String, qty: int, rarity: String, value: int) -> 
 # Sound
 
 func _step_sound(dt: float) -> void:
+	_sync_ascii_audio()
 	var at := player.visual_position()
 	_stride += player.velocity.length() * dt
 	if _stride >= (SPRINT_STRIDE if player.sprinting else WALK_STRIDE):
@@ -480,6 +495,26 @@ func _step_sound(dt: float) -> void:
 			fire = flame
 	audio.step(dt, at + Vector3.UP * EAR_HEIGHT, regions.get_region_status().current_id,
 		float(camera_rig.mode == CameraRig.Mode.FIRST_PERSON), fire)
+
+
+## The sounds follow the ASCII in the picture, unless the audio lab says otherwise.
+func _sync_ascii_audio() -> void:
+	if _ascii_heard == ascii.mode:
+		return
+	_ascii_heard = ascii.mode
+	audio.set_visual_ascii_mode(ascii.mode)
+	inventory_ui.sync_audio_lab()
+
+
+func _cycle_music() -> void:
+	var track := audio.cycle_music_style()
+	inventory_ui.sync_audio_lab()
+	hud.push_toast("Music: %s" % track.name)
+
+
+## Lets whoever is speaking finish. Returns whether the line was said.
+func _say(voice_id: String) -> bool:
+	return not audio.voice_player.playing and not audio.play_voice(voice_id).is_empty()
 
 
 ## What the wizard walks on, as CozyAudio.play_footstep() names it.
@@ -524,6 +559,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_style((style.style + 1) % Style.STYLE_KEYS.size())
 		KEY_G:
 			ascii.cycle_mode()
+			_sync_ascii_audio()
+		KEY_N:
+			_cycle_music()
 		KEY_X:
 			if camera_rig.mode == CameraRig.Mode.THIRD_PERSON_OTS:
 				camera_rig.toggle_shoulder()
@@ -702,6 +740,9 @@ func _refresh_hud(dt: float) -> void:
 
 func toggle_reveal() -> void:
 	reveal_target = 1.0 - reveal_target
+	if reveal_target == 1.0 and _whisper_wait <= 0.0 and _say(WHISPERS[_whispers % WHISPERS.size()]):
+		_whispers += 1
+		_whisper_wait = WHISPER_GAP
 
 
 func _apply_reveal() -> void:

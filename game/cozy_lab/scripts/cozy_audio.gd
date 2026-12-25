@@ -9,6 +9,12 @@ extends Node3D
 ## in the tree, then step() once per tick. The update_*() calls keep a loop going: a loop fades
 ## out by itself when its calls stop. Nothing here ever fails a caller: an unknown event warns
 ## once and stays silent.
+##
+## The Dev Audio Lab picks one of four music styles, what the ASCII layer does to the sounds,
+## and voice lines to try out. What it has no file for is synthesized as well.
+
+## What the ASCII layer does to the sounds. AUTO goes by the ASCII in the picture.
+enum AsciiAudioMode { AUTO, ORGANIC, FRACTURE, CYBER_OCCULT }
 
 const AUDIO_DIR := "res://cozy_lab/assets/audio/"
 const MANIFEST := AUDIO_DIR + "audio_manifest.json"
@@ -42,10 +48,26 @@ const SKELETON_EVENTS := {"step": ["enemy_skel_step"], "telegraph": ["enemy_skel
 const GOBLIN_EVENTS := {"goblin_rummage": ["enemy_goblin_rummage"], "goblin_scurry": ["enemy_goblin_scurry"],
 	"step": ["step_grass", -3.0, 1.35], "hit": ["enemy_goblin_scurry", 0.0, 1.2]}
 
+const MUSIC_STYLES: Array[String] = ["music_sparse", "music_melodic", "music_dungeon_synth", "music_tension"]
+const TENSION_STYLE := "music_tension" ## silent until there is some
+## How much of the full volume the music gains or loses in a second.
+const MUSIC_RISE := 0.7
+const MUSIC_FALL := 1.6
+const TENSION_FALL := 0.35          ## it lingers once the danger is past
+const DUCK_DB := -3.0               ## in first person and under a voice line
+const DUCK_SPEED := 9.0             ## dB a second
+const ASCII_AUDIO_LABELS: Array[String] = ["Auto [G]", "Organic", "Fracture", "Cyber-Occult"]
+## What AUTO makes of each CozyAsciiFx.AsciiMode: Subtle, Vibrant and Off.
+const ASCII_AUTO: Array[int] = [AsciiAudioMode.FRACTURE, AsciiAudioMode.CYBER_OCCULT, AsciiAudioMode.ORGANIC]
+
 var region := ""
 var events_fired := 0
 var bake_ms := 0.0
 var beds := {}                      ## cue id -> Bed
+var music_player: AudioStreamPlayer
+var voice_player: AudioStreamPlayer
+var music_index := 0
+var in_tension := false
 
 var _cues := {}                     ## cue id -> Cue
 var _spatial: Array[Voice] = []
@@ -64,6 +86,15 @@ var _strides := 0
 var _cracks := 0
 var _was_siphoning := false
 var _was_extracting := false
+var _music: Array[Cue] = []         ## in the order of MUSIC_STYLES
+var _music_gain := 0.0
+var _music_db := 0.0                ## of the track in the player, which fades out after a switch
+var _duck := 0.0
+var _cyber := {}                    ## cue id -> the Cue that stands in for it
+var _lines: Array[Cue] = []
+var _next_line := 0
+var _ascii_override: int = AsciiAudioMode.AUTO
+var _ascii_auto: int = AsciiAudioMode.FRACTURE
 
 
 class Cue:
@@ -77,21 +108,26 @@ class Cue:
 	var pitch_jitter := 0.0
 	var max_distance := 0.0
 	var file_rel := ""
+	var label := ""
+	var title := ""                     ## a track's full name, or who says a line
+	var external := false               ## from a file, not from Synth
 	var streams: Array[AudioStream] = []
 	var last := -1
 
 
 	func _init(row: Dictionary) -> void:
 		id = row.id
-		category = row.category
+		category = row.get("category", "")
 		bus = row.bus if BUSES.has(row.bus) else "SFX"
-		spatial = row.spatial
-		loop = row.loop
-		variations = maxi(1, int(row.variations))
+		spatial = row.get("spatial", false)
+		loop = row.get("loop", false)
+		variations = maxi(1, int(row.get("variations", 1)))
 		base_db = row.base_db
-		pitch_jitter = row.pitch_jitter
-		max_distance = row.max_distance
+		pitch_jitter = row.get("pitch_jitter", 0.0)
+		max_distance = row.get("max_distance", 0.0)
 		file_rel = row.file_rel
+		label = row.get("label", "")
+		title = row.get("name", row.get("speaker", ""))
 
 
 	## Never the same one twice running.
@@ -181,6 +217,10 @@ func _exit_tree() -> void:
 	for bed: Bed in beds.values():
 		bed.player.stop()
 		bed.gain = 0.0
+	if music_player != null:
+		music_player.stop()
+		voice_player.stop()
+		_music_gain = 0.0
 
 
 func _ensure_buses() -> void:
@@ -203,6 +243,17 @@ func _read_manifest() -> void:
 		return
 	for row: Dictionary in json.data.cues:
 		_cues[row.id] = Cue.new(row)
+	for row: Dictionary in json.data.get("cyber_occult_variants", []):
+		_cyber[row.replaces] = Cue.new(row)
+	for row: Dictionary in json.data.get("voice_lines", []):
+		_lines.append(Cue.new(row))
+	var tracks := {}
+	for row: Dictionary in json.data.get("music_tracks", []):
+		tracks[row.id] = Cue.new(row)
+		tracks[row.id].loop = true
+	if tracks.has_all(MUSIC_STYLES):
+		for id in MUSIC_STYLES:
+			_music.append(tracks[id])
 
 
 func _fill_cues() -> void:
@@ -210,10 +261,10 @@ func _fill_cues() -> void:
 	var loops: Array[Job] = []
 	var shots: Array[Job] = []
 	var listings := {}
-	for cue: Cue in _cues.values():
+	for cue: Cue in _cues.values() + _music + _cyber.values() + _lines:
 		cue.streams = _load_files(cue, listings)
-		if not cue.streams.is_empty():
-			_loaded += 1
+		cue.external = not cue.streams.is_empty()
+		if cue.external:
 			continue
 		for k in cue.variations:
 			var job := Job.new()
@@ -228,7 +279,12 @@ func _fill_cues() -> void:
 		WorkerThreadPool.wait_for_group_task_completion(group)
 	for job in jobs:
 		job.cue.streams.append(job.stream)
+	_loaded = _count_external(_cues.values())
 	bake_ms = (Time.get_ticks_usec() - began) / 1000.0
+
+
+static func _count_external(cues: Array) -> int:
+	return cues.reduce(func(sum: int, c: Cue) -> int: return sum + int(c.external), 0)
 
 
 ## The files on disk for one cue: file_rel, then the same name with _2, _3 and so on.
@@ -293,6 +349,18 @@ func _make_players() -> void:
 		if bed.cue.spatial:
 			bed.player.max_distance = bed.cue.max_distance
 		beds[id] = bed
+	# These two belong neither to the loops nor to the pool, so they stand apart from both.
+	var solo := Node.new()
+	solo.name = "Solo"
+	add_child(solo)
+	music_player = AudioStreamPlayer.new()
+	music_player.name = "MusicPlayer"
+	music_player.bus = "Music"
+	solo.add_child(music_player)
+	voice_player = AudioStreamPlayer.new()
+	voice_player.name = "VoicePlayer"
+	voice_player.bus = "SFX"
+	solo.add_child(voice_player)
 
 
 func _make_player(is_spatial: bool, title: String) -> Node:
@@ -331,6 +399,7 @@ func step(dt: float, listener_pos: Vector3, region_id: String, fp_blend := 0.0, 
 		_want("amb_brazier_fire", 1.0, fire_pos)
 	for bed: Bed in beds.values():
 		bed.step(dt)
+	_step_music(dt)
 
 
 func _want(id: String, level: float, spot := Vector3.ZERO, pitch := 1.0) -> void:
@@ -457,6 +526,117 @@ func update_extraction_audio(_dt: float, active: bool, progress: float, threat_n
 		_want("extract_threat", 1.0 if threat_near else 0.0, Vector3.ZERO, lerpf(1.0, 1.25, done))
 
 
+# Music
+
+## Fades the old track out, then the new one in. The index wraps round.
+func set_music_style(index: int) -> Dictionary:
+	music_index = posmod(index, MUSIC_STYLES.size())
+	return get_music_style()
+
+
+func cycle_music_style() -> Dictionary:
+	return set_music_style(music_index + 1)
+
+
+## Returns {index, id, label, name}.
+func get_music_style() -> Dictionary:
+	return get_music_styles()[music_index]
+
+
+func get_music_styles() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for k in MUSIC_STYLES.size():
+		var known := k < _music.size()
+		out.append({"index": k, "id": MUSIC_STYLES[k], "label": _music[k].label if known else "", "name": _music[k].title if known else ""})
+	return out
+
+
+## Whether the wizard is on the way out or in danger. Only the tension track minds.
+func set_tension_active(active: bool) -> void:
+	in_tension = active
+
+
+func _step_music(dt: float) -> void:
+	if _music.is_empty():
+		return
+	_duck = move_toward(_duck, DUCK_DB * (1.0 if voice_player.playing else _fp), dt * DUCK_SPEED)
+	var track := _music[music_index]
+	if _music_gain == 0.0:
+		music_player.stream = track.streams[0]
+		_music_db = track.base_db
+	var is_quiet := track.id == TENSION_STYLE and not in_tension
+	if music_player.stream == track.streams[0] and not is_quiet:
+		_music_gain = move_toward(_music_gain, 1.0, dt * MUSIC_RISE)
+	else:
+		_music_gain = move_toward(_music_gain, 0.0, dt * (TENSION_FALL if music_player.stream == track.streams[0] else MUSIC_FALL))
+	if _music_gain == 0.0:
+		music_player.stop()
+		return
+	music_player.volume_db = _music_db + linear_to_db(_music_gain) + _duck
+	if not music_player.playing:
+		music_player.play()
+
+
+# The ASCII layer
+
+## Takes a CozyAsciiFx.AsciiMode.
+func set_visual_ascii_mode(mode_idx: int) -> void:
+	_ascii_auto = ASCII_AUTO[clampi(mode_idx, 0, ASCII_AUTO.size() - 1)]
+
+
+## Takes an AsciiAudioMode.
+func set_ascii_audio_mode(mode_idx: int) -> Dictionary:
+	_ascii_override = clampi(mode_idx, 0, ASCII_AUDIO_LABELS.size() - 1)
+	return get_ascii_audio_mode()
+
+
+## Returns {override_mode, effective_mode, label, effective_label}. The effective one is never AUTO.
+func get_ascii_audio_mode() -> Dictionary:
+	var effective := _effective_ascii()
+	return {"override_mode": _ascii_override, "effective_mode": effective,
+			"label": ASCII_AUDIO_LABELS[_ascii_override], "effective_label": ASCII_AUDIO_LABELS[effective]}
+
+
+func _effective_ascii() -> int:
+	return _ascii_auto if _ascii_override == AsciiAudioMode.AUTO else _ascii_override
+
+
+# Voice lines
+
+## Says one line, or the next in turn for "". A line still going breaks off. Returns
+## {id, label, speaker, external}, or {} if there is no such line.
+func play_voice(voice_id := "") -> Dictionary:
+	if _lines.is_empty() or not is_inside_tree():
+		return {}
+	var at := _next_line
+	if voice_id == "":
+		_next_line = (_next_line + 1) % _lines.size()
+	else:
+		at = _lines.find_custom(func(c: Cue) -> bool: return c.id == voice_id)
+		if at == -1:
+			_warn_unknown("voice line", voice_id)
+			return {}
+	voice_player.stream = _lines[at].streams[0]
+	voice_player.volume_db = _lines[at].base_db
+	voice_player.play()
+	return _describe_line(_lines[at])
+
+
+func cycle_voice_test() -> Dictionary:
+	return play_voice()
+
+
+func get_voice_lines() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for line in _lines:
+		out.append(_describe_line(line))
+	return out
+
+
+static func _describe_line(line: Cue) -> Dictionary:
+	return {"id": line.id, "label": line.label, "speaker": line.title, "external": line.external}
+
+
 # Volume
 
 func set_bus_volume(bus_name: String, linear_0_1: float) -> void:
@@ -487,6 +667,11 @@ func get_stats() -> Dictionary:
 		"bake_ms": bake_ms,
 		"events_fired": events_fired,
 		"unknown_events": _unknown.size(),
+		"music_style": MUSIC_STYLES[music_index],
+		"ascii_audio_mode": ASCII_AUDIO_LABELS[_effective_ascii()],
+		"music_loaded": _count_external(_music),
+		"voices_loaded": _count_external(_lines),
+		"cyber_loaded": _count_external(_cyber.values()),
 	}
 
 
@@ -508,6 +693,8 @@ func _play(id: String, pos: Vector3, extra_db := 0.0, pitch := 1.0, take := -1) 
 	if cue == null:
 		_warn_unknown("cue", id)
 		return
+	if _effective_ascii() == AsciiAudioMode.CYBER_OCCULT:
+		cue = _cyber.get(id, cue)
 	events_fired += 1
 	if cue.spatial and _heard and pos.distance_to(_listener.position) > cue.max_distance:
 		return
@@ -911,6 +1098,85 @@ class Synth:
 				_chime([293.7, 440.0, 587.3, 740.0, 880.0], 0.07, 0.45)
 				_strike(0.42, 1174.7, 0.2, 0.4, BELL)
 				_stretch()
+			# Music
+			"music_sparse":
+				_begin(8.0, 14)
+				_hum(73.4, 0.3, 0.125, 0.8)
+				_hum(110.0, 0.2, 0.25, 0.9)
+				for k in 3:
+					_tone(0.4 + k * 2.4, [293.7, 220.0, 349.2][k], 0.3, 0.32)
+				_stretch(true)
+			"music_melodic":
+				_begin(8.0, 14)
+				_hum(87.3, 0.25, 0.125, 0.7)
+				_hum(130.8, 0.18, 0.25, 0.8)
+				for k in 8:
+					_tone(0.1 + k * 0.92, [174.6, 220.0, 261.6, 349.2, 293.7, 261.6, 220.0, 196.0][k], 0.35, 0.13)
+				_stretch(true)
+			"music_dungeon_synth":
+				_begin(8.0, 14)
+				_hum(73.4, 0.35, 0.25, 0.3)
+				_hum(73.8, 0.3, 0.125, 0.3)
+				_hum(174.6, 0.14, 0.25, 0.6)
+				for k in 16:
+					_tone(k * 0.48, [146.8, 220.0, 293.7, 349.2][k % 4], 0.22, 0.1)
+				_stretch(true)
+			"music_tension":
+				_begin(4.0, 14)
+				_hum(55.0, 0.5, 1.0, 0.9)
+				_hum(58.3, 0.3, 0.5, 0.7)
+				_hum(116.5, 0.15, 2.0, 0.9)
+				_stretch(true)
+			# The ASCII layer: drive heads, a modem and short beeps
+			"cyber_spell_bolt_cast":
+				_begin(0.32)
+				_seek(0.0, 4, 0.024, 0.7)
+				for k in 5:
+					_glide(0.02 + k * 0.034, 0.03, [1760.0, 880.0, 2349.3, 1174.7, 587.3][k], 440.0, 0.4, 0.02)
+				_hiss(0.0, 0.12, 3400.0, 1800.0, 0.5, 0.02, -0.4)
+			"cyber_crystal_siphon_start":
+				_begin(0.6)
+				_seek(0.0, 3, 0.05, 0.5)
+				for k in 8:
+					var hz: float = [880.0, 1318.5][k % 2]
+					_glide(0.1 + k * 0.05, 0.045, hz, hz, 0.35, 0.05)
+			"cyber_extract_start":
+				_begin(1.1)
+				_seek(0.0, 9, 0.075, 0.8)
+				_glide(0.0, 1.0, 55.0, 110.0, 0.7, 0.3)
+				_hiss(0.5, 0.5, 1200.0, 2600.0, 0.3, 0.5, 0.0, 0.3)
+			"cyber_inv_open":
+				_begin(0.18)
+				_seek(0.0, 2, 0.045, 0.6)
+				_glide(0.08, 0.06, 1760.0, 1760.0, 0.3, 0.05)
+			# Voice lines: a phrase of notes in place of the words
+			"voice_hacker_intro_1":
+				_begin(1.0, 2)
+				_phrase([110.0, 98.0, 130.8, 87.3], 0.22)
+				_stretch()
+			"voice_hacker_intro_2":
+				_begin(1.0, 2)
+				_phrase([130.8, 110.0, 116.5, 82.4], 0.22)
+				_stretch()
+			"voice_hacker_whisper_1":
+				_begin(0.7, 2)
+				_phrase([196.0, 146.8], 0.28)
+				_hiss(0.0, 0.6, 2200.0, 1500.0, 0.4, 0.3, 0.0, 0.5)
+				_stretch()
+			"voice_hacker_whisper_2":
+				_begin(0.9, 2)
+				_phrase([174.6, 185.0, 130.8], 0.26)
+				_hiss(0.0, 0.8, 1500.0, 2200.0, 0.4, 0.5, 0.0, 0.5)
+				_stretch()
+			"voice_wizard_chant":
+				_begin(1.0, 2)
+				_phrase([293.7, 349.2, 440.0], 0.28)
+				_stretch()
+			"voice_goblin_chitter":
+				_begin(0.6)
+				for k in 7:
+					var hz := _rng.randf_range(700.0, 1300.0)
+					_glide(k * 0.07, 0.055, hz, hz * 1.5, 0.5, 0.2)
 			_:
 				_begin(0.3)
 				_strike(0.0, 660.0, 0.5, 0.04, BELL)
@@ -1047,6 +1313,21 @@ class Synth:
 			var z := e * z1 - z2
 			z2 = z1
 			z1 = z
+
+
+	## A drive head stepping from track to track.
+	func _seek(at: float, steps: int, gap: float, gain: float) -> void:
+		for k in steps:
+			_tone(at + k * gap, 1900.0 - 300.0 * (k % 2), gain, 0.003)
+			_tone(at + k * gap, 210.0, gain * 0.7, 0.008)
+
+
+	## Syllables without words, each sinking a little.
+	func _phrase(notes: Array, gap: float) -> void:
+		for k in notes.size():
+			for overtone: float in [1.0, 2.0, 3.0]:
+				var hz: float = notes[k] * overtone
+				_glide(k * gap, gap * 1.1, hz, hz * 0.94, 0.5 / overtone, 0.2)
 
 
 	## Wood or stone that sticks and slips: a run of ticks, unevenly spaced.

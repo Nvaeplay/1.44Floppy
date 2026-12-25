@@ -64,6 +64,7 @@ const CONTROLS: Array[Array] = [
 const EXPEDITION_CONTROLS: Array[Array] = [
 	["B / ~", "Reveal", ANY], ["4", "Switch Spell", ANY],
 	["5 / Ctrl", "Arcane Shield", ANY], ["F (Hold)", "Siphon / Loot / Extract", ANY],
+	["N", "Music Style", ANY],
 ]
 
 var perspective := Perspective.DIORAMA

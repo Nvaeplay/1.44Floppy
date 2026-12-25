@@ -51,6 +51,12 @@ class Watch extends Logger:
 		_lock.unlock()
 
 
+## The same with no file at all to play.
+class Bare extends Audio:
+	func _load_files(_cue: Cue, _listings: Dictionary) -> Array[AudioStream]:
+		return []
+
+
 var watch := Watch.new()
 var failures := 0
 var audio: Audio
@@ -80,7 +86,7 @@ func _run() -> void:
 
 	_check_manifest()
 	_check_build(view)
-	_check_sounds()
+	_check_sounds(audio)
 	_check_buses()
 	_check_regions()
 	_check_events()
@@ -88,6 +94,10 @@ func _run() -> void:
 	_check_crystal()
 	_check_extraction()
 	_check_voices()
+	_check_music()
+	_check_ascii()
+	_check_lines()
+	_check_bare(view)
 	_check_time()
 
 	title("engine")
@@ -100,6 +110,7 @@ func _run() -> void:
 	for k in 3:
 		audio.play_ui_event("no such event")
 	check(watch.lines.size() == 1 and audio.get_stats().unknown_events == 1, "an unknown event warns once")
+	check(audio.play_voice("nobody").is_empty() and audio.get_stats().unknown_events == 2, "and so does an unknown voice line")
 
 	view.free()
 	# The mixer lets go of the last sounds a little later.
@@ -152,7 +163,7 @@ func _check_build(view: SubViewport) -> void:
 	audio.setup()
 
 
-func _check_sounds() -> void:
+func _check_sounds(source: Audio) -> void:
 	title("sounds")
 	var seen := {}
 	var rough: Array[String] = []
@@ -160,13 +171,13 @@ func _check_sounds() -> void:
 	var quiet: Array[String] = []
 	var seconds := 0.0
 	var count := 0
-	for cue: Audio.Cue in audio._cues.values():
+	for cue: Audio.Cue in source._cues.values() + source._music + source._cyber.values() + source._lines:
 		check_quiet(cue.streams.size() >= 1, "%s has a sound" % cue.id)
 		for k in cue.streams.size():
 			count += 1
 			seconds += cue.streams[k].get_length()
 			var sound := cue.streams[k] as AudioStreamWAV
-			if sound == null or audio._loaded > 0:
+			if sound == null or cue.external:
 				continue # A file from outside is not ours to judge.
 			var title_of := "%s %d" % [cue.id, k + 1]
 			if sound.format != AudioStreamWAV.FORMAT_16_BITS or sound.mix_rate != 22050 or sound.stereo \
@@ -195,7 +206,7 @@ func _check_sounds() -> void:
 	check(rough.is_empty(), "all are 16-bit mono at 22050 Hz, looped where they should be %s" % [rough])
 	check(quiet.is_empty(), "none is silent, all peak at full scale %s" % [quiet])
 	check(clicks.is_empty(), "none starts, ends or loops with a click %s" % [clicks])
-	if audio._loaded == 0:
+	if source._loaded == 0:
 		check(seen.size() == count, "all %d differ" % count)
 	print("  %.1f s of sound in all" % seconds)
 
@@ -370,6 +381,143 @@ func _check_voices() -> void:
 	check(twice == 0, "no variation comes twice running")
 
 
+func _check_music() -> void:
+	title("music")
+	var styles := audio.get_music_styles()
+	check(styles.map(func(s: Dictionary) -> String: return s.id) == Audio.MUSIC_STYLES and styles.size() == 4, "four styles")
+	check(styles.all(func(s: Dictionary) -> bool: return s.index == styles.find(s) and s.label != "" and s.name != ""), "each with a label and a name")
+	var player := audio.music_player
+	check(player.name == "MusicPlayer" and player.bus == "Music" and not audio.beds.has("music_sparse"), "one player on the Music bus, not among the loops")
+	var tracks: Array[AudioStream] = []
+	for track in audio._music:
+		tracks.append(track.streams[0])
+	audio.set_tension_active(false)
+	_steps(120, "sanctuary")
+	check(audio.get_music_style() == styles[0] and player.playing and player.stream == tracks[0], "the first plays without being asked")
+	check(is_equal_approx(player.volume_db, audio._music[0].base_db), "at %.0f dB" % player.volume_db)
+	for k: int in [1, 2]:
+		var picked := audio.cycle_music_style()
+		_steps(10, "sanctuary")
+		var fades := player.stream == tracks[k - 1] and player.volume_db < audio._music[k - 1].base_db
+		_steps(150, "sanctuary")
+		check(picked == styles[k] and audio.get_stats().music_style == picked.id and fades and player.playing and player.stream == tracks[k],
+			"%s fades in after the last fades out" % picked.name)
+
+	check(audio.cycle_music_style() == styles[3], "the fourth is for tension")
+	_steps(300, "sanctuary")
+	check(not player.playing, "and silent without any")
+	audio.set_tension_active(true)
+	var loudness: Array[float] = []
+	for k in 120:
+		_steps(1, "sanctuary")
+		loudness.append(player.volume_db)
+	var steady := range(1, 120).all(func(k: int) -> bool: return loudness[k] >= loudness[k - 1])
+	check(player.playing and player.stream == tracks[3] and steady and loudness[10] < loudness[100] - 6.0, "danger brings it up, %.0f to %.0f dB" % [loudness[0], loudness[-1]])
+	audio.set_tension_active(false)
+	_steps(60, "sanctuary")
+	check(player.playing and player.volume_db < loudness[-1], "it lingers when the danger is past")
+	_steps(180, "sanctuary")
+	check(not player.playing, "and then is gone")
+	check(audio.cycle_music_style() == styles[0], "after the last comes the first")
+	check(audio.set_music_style(-1) == styles[3] and audio.set_music_style(6) == styles[2] and audio.set_music_style(0) == styles[0], "any index wraps round")
+
+	_steps(300, "sanctuary")
+	var full := player.volume_db
+	for k in 90:
+		audio.step(TICK, EAR, "sanctuary", 1.0)
+	check(is_equal_approx(player.volume_db, full - 3.0), "3 dB down in first person")
+	_steps(90, "sanctuary")
+	audio.play_voice()
+	_steps(60, "sanctuary")
+	check(is_equal_approx(player.volume_db, full - 3.0), "and under a voice line")
+	audio.voice_player.stop()
+	_steps(60, "sanctuary")
+	check(is_equal_approx(player.volume_db, full), "and back up")
+
+
+func _check_ascii() -> void:
+	title("ASCII layer")
+	var modes := Audio.AsciiAudioMode
+	check(audio.get_ascii_audio_mode() == {"override_mode": modes.AUTO, "effective_mode": modes.FRACTURE, "label": "Auto [G]", "effective_label": "Fracture"},
+		"starts on Auto, which is Fracture under subtle ASCII")
+	var made: Array[int] = []
+	for visual in 3:
+		audio.set_visual_ascii_mode(visual)
+		made.append(audio.get_ascii_audio_mode().effective_mode)
+	check(made == [modes.FRACTURE, modes.CYBER_OCCULT, modes.ORGANIC], "Auto follows Subtle, Vibrant and Off")
+	var held := true
+	for mode: int in [modes.ORGANIC, modes.FRACTURE, modes.CYBER_OCCULT]:
+		var told := audio.set_ascii_audio_mode(mode)
+		for visual in 3:
+			audio.set_visual_ascii_mode(visual)
+			held = held and audio.get_ascii_audio_mode() == told and told.effective_mode == mode and told.label == told.effective_label
+	check(held, "a mode picked by hand stays, whatever the picture does")
+	check(audio.set_ascii_audio_mode(9).override_mode == modes.CYBER_OCCULT and audio.set_ascii_audio_mode(-1).override_mode == modes.AUTO, "and is held to the four there are")
+
+	check(audio._cyber.size() == 4, "four sounds have another for it")
+	var calls := {
+		"spell_bolt_cast": func() -> void: audio.play_spell_event("cast", "arcane_bolt", NEAR),
+		"crystal_siphon_start": func() -> void: audio.play_crystal_event("siphon_start", "rare", NEAR),
+		"extract_start": func() -> void:
+			audio.update_extraction_audio(TICK, false, 0.0, false, NEAR)
+			audio.update_extraction_audio(TICK, true, 0.0, false, NEAR),
+		"inv_open": func() -> void: audio.play_ui_event("inv_open"),
+	}
+	for id: String in calls:
+		var right := true
+		for mode: int in [modes.ORGANIC, modes.FRACTURE, modes.CYBER_OCCULT]:
+			audio.set_ascii_audio_mode(mode)
+			calls[id].call()
+			var cue: Audio.Cue = audio._cyber[id] if mode == modes.CYBER_OCCULT else audio._cues[id]
+			right = right and cue.streams.has(_newest().stream) and _newest().bus == cue.bus
+		check(right, "%s gives way to %s under Cyber-Occult alone" % [id, audio._cyber[id].id])
+	check(audio.get_stats().ascii_audio_mode == "Cyber-Occult", "as the stats say")
+	_plays("a footstep still", func() -> void: audio.play_footstep("stone", NEAR, false), "step_stone")
+	audio.update_extraction_audio(TICK, false, 0.0, false, NEAR)
+	audio.set_ascii_audio_mode(modes.AUTO)
+	audio.set_visual_ascii_mode(0)
+
+
+func _check_lines() -> void:
+	title("voice lines")
+	var lines := audio.get_voice_lines()
+	check(lines.size() == 6 and lines.all(func(l: Dictionary) -> bool: return l.label != "" and l.speaker != ""), "six, each with a label and a speaker")
+	check(audio.voice_player.name == "VoicePlayer" and audio.voice_player.bus == "SFX", "one player on the SFX bus")
+	audio._next_line = 0
+	var said: Array[Dictionary] = []
+	var streams := {}
+	for k in 7:
+		said.append(audio.cycle_voice_test())
+		streams[audio.voice_player.stream] = audio.voice_player.playing
+	check(said.slice(0, 6) == lines and said[6] == lines[0], "the test goes through them and round again")
+	check(streams.size() == 6 and streams.values().all(func(on: bool) -> bool: return on), "each with its own sound")
+	check(audio.play_voice("voice_wizard_chant") == lines[4] and audio.voice_player.stream == audio._lines[4].streams[0], "one can be asked for")
+	check(audio.play_voice() == lines[1], "which does not disturb the turn")
+	audio.voice_player.stop()
+	var stats := audio.get_stats()
+	print("  from files: %d tracks, %d lines, %d Cyber-Occult sounds" % [stats.music_loaded, stats.voices_loaded, stats.cyber_loaded])
+	check(stats.voices_loaded == lines.filter(func(l: Dictionary) -> bool: return l.external).size(), "the stats count the files")
+
+
+## What is left when not one file is there.
+func _check_bare(view: SubViewport) -> void:
+	title("without files")
+	var usual := audio
+	audio = Bare.new()
+	view.add_child(audio)
+	audio.setup()
+	var stats := audio.get_stats()
+	check(stats.loaded_external + stats.music_loaded + stats.voices_loaded + stats.cyber_loaded == 0 and stats.procedural_fallbacks == stats.manifest_cues, "everything is synthesized")
+	check(stats.bake_ms < BAKE_LIMIT_MS, "baked in %.1f ms" % stats.bake_ms)
+	_check_sounds(audio)
+	_check_music()
+	_check_ascii()
+	_check_lines()
+	audio.free()
+	audio = usual
+	audio.get_node("Ear").make_current()
+
+
 func _check_time() -> void:
 	title("time")
 	_time("quiet tick", func(_k: int) -> void: audio.step(TICK, EAR, "sanctuary"))
@@ -398,6 +546,16 @@ func _fire_everything() -> void:
 	audio.play_creature_event("step", "skeleton", NEAR)
 	audio.update_extraction_audio(TICK, true, 0.5, true, NEAR)
 	audio.update_extraction_audio(TICK, false, 0.0, false, NEAR)
+	audio.set_tension_active(true)
+	audio.set_tension_active(false)
+	audio.cycle_music_style()
+	audio.set_music_style(0)
+	audio.get_music_styles()
+	audio.set_visual_ascii_mode(0)
+	audio.set_ascii_audio_mode(0)
+	audio.play_voice()
+	audio.play_voice("voice_wizard_chant")
+	audio.get_voice_lines()
 
 
 func _steps(times: int, region: String, fire := Vector3.ZERO) -> void:

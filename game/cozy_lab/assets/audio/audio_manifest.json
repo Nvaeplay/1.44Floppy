@@ -13,8 +13,8 @@
       "base_db": -19,
       "pitch_jitter": 0,
       "max_distance": 0,
-      "duration_sec": 20,
-      "elevenlabs_prompt": "Seamless night forest ambience in a quiet sanctuary clearing, soft breeze through distant foliage, sparse gentle crickets, calm and cozy, no music, no voices",
+      "duration_sec": 10,
+      "elevenlabs_prompt": "Seamless night forest ambience in a cozy moonlit sanctuary clearing, soft twilight breeze through ancient foliage, sparse gentle crickets, crisp and warm nocturnal calm, no music, no voices",
       "file_rel": "generated/amb_sanctuary_wind.mp3"
     },
     {
@@ -238,7 +238,7 @@
       "pitch_jitter": 0.05,
       "max_distance": 30,
       "duration_sec": 0.6,
-      "elevenlabs_prompt": "Bright arcane crystal snap followed by a quick airy whoosh, small magic bolt fired from a staff, fantasy game, punchy, short",
+      "elevenlabs_prompt": "Crisp arcane crystal snap followed by an airy crystalline whoosh and subtle dark resonant tail, magic bolt fired from a gnarled staff, layered crystalline-meets-occult dark fantasy, punchy, short",
       "file_rel": "generated/spell_bolt_cast.mp3"
     },
     {
@@ -252,7 +252,7 @@
       "pitch_jitter": 0.03,
       "max_distance": 42,
       "duration_sec": 1.4,
-      "elevenlabs_prompt": "Deep resonant heavy arcane blast, sub bass thump with a violet shimmering energy sweep, powerful fantasy spell cast",
+      "elevenlabs_prompt": "Deep resonant heavy occult arcane blast, warm sub bass thump with a violet shimmering crystal sweep and faint reality-fracture static tail, powerful dark fantasy spell cast",
       "file_rel": "generated/spell_surge_cast.mp3"
     },
     {
@@ -434,7 +434,7 @@
       "pitch_jitter": 0.02,
       "max_distance": 20,
       "duration_sec": 0.9,
-      "elevenlabs_prompt": "Magical resonant lock-on, two crystalline tones snapping into a harmonious chord, energy beam connecting, short",
+      "elevenlabs_prompt": "Magical resonant lock-on, airy crystalline glass tones snapping into a deep occult harmonic chord with a faint digital reality shimmer, energy beam connecting, short",
       "file_rel": "generated/crystal_siphon_start.mp3"
     },
     {
@@ -476,7 +476,7 @@
       "pitch_jitter": 0.03,
       "max_distance": 32,
       "duration_sec": 1.8,
-      "elevenlabs_prompt": "Satisfying resonant crystal explosion, large magical crystal bursting followed by many twinkling glass shards falling",
+      "elevenlabs_prompt": "Satisfying resonant dark-fantasy crystal explosion, deep hollow glass fracture bursting into shimmering crystalline shards with a faint echoing cosmic bell tail",
       "file_rel": "generated/crystal_shatter.mp3"
     },
     {
@@ -672,7 +672,7 @@
       "pitch_jitter": 0.0,
       "max_distance": 36,
       "duration_sec": 2.4,
-      "elevenlabs_prompt": "Ancient stone portal awakening, heavy stone grinding, deep rumble and a rising magical resonance",
+      "elevenlabs_prompt": "Ancient carved stone portal awakening, heavy weathered stone grinding, deep sub-bass occult rumble, rising crystalline shimmer, and a faint selective reality-fracture digital glitch whisper",
       "file_rel": "generated/extract_start.mp3"
     },
     {
@@ -714,8 +714,172 @@
       "pitch_jitter": 0.0,
       "max_distance": 0,
       "duration_sec": 3.5,
-      "elevenlabs_prompt": "Triumphant harmonic dark fantasy chord, deep bells and shimmering crystal resolving to a warm major chord, portal departure",
+      "elevenlabs_prompt": "Triumphant melancholy dark fantasy chord, deep cathedral bells and shimmering astral crystal resolving into a warm cozy twilight major chord, portal departure",
       "file_rel": "generated/extract_complete.mp3"
+    }
+  ],
+  "cyber_occult_variants": [
+    {
+      "id": "cyber_spell_bolt_cast",
+      "replaces": "spell_bolt_cast",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "base_db": -10,
+      "pitch_jitter": 0.05,
+      "max_distance": 30,
+      "duration_sec": 0.7,
+      "elevenlabs_prompt": "Dark fantasy arcane magic bolt snap layered with a crisp vintage 3.5-inch floppy disk drive stepper click and brief bitcrushed crystalline static burst, cyber-occult game spell, punchy, short",
+      "file_rel": "generated/cyber_spell_bolt_cast.mp3"
+    },
+    {
+      "id": "cyber_crystal_siphon_start",
+      "replaces": "crystal_siphon_start",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "base_db": -11,
+      "pitch_jitter": 0.02,
+      "max_distance": 20,
+      "duration_sec": 1.0,
+      "elevenlabs_prompt": "Magical crystal siphon locking on with resonant violet glass harmonics fused with a soft vintage floppy disk read head click and subtle retro modem data chirp, cyber-occult dark fantasy",
+      "file_rel": "generated/cyber_crystal_siphon_start.mp3"
+    },
+    {
+      "id": "cyber_extract_start",
+      "replaces": "extract_start",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "base_db": -7,
+      "pitch_jitter": 0.0,
+      "max_distance": 36,
+      "duration_sec": 2.5,
+      "elevenlabs_prompt": "Ancient stone portal awakening with deep occult rumble, shimmering arcane bells, and an unmistakable retro 3.5-inch floppy disk drive spin-up and corrupted data static swell, cyber-occult dark fantasy",
+      "file_rel": "generated/cyber_extract_start.mp3"
+    },
+    {
+      "id": "cyber_inv_open",
+      "replaces": "inv_open",
+      "bus": "UI",
+      "spatial": false,
+      "loop": false,
+      "base_db": -16,
+      "pitch_jitter": 0.03,
+      "max_distance": 0,
+      "duration_sec": 0.6,
+      "elevenlabs_prompt": "Weathered leather satchel flap opening combined with a crisp mechanical vintage 3.5-inch floppy disk shutter click, tactile cyber-occult dark fantasy UI",
+      "file_rel": "generated/cyber_inv_open.mp3"
+    }
+  ],
+  "music_tracks": [
+    {
+      "id": "music_sparse",
+      "label": "Sparse",
+      "name": "Sparse Atmospheric",
+      "bus": "Music",
+      "base_db": -14,
+      "duration_ms": 30000,
+      "elevenlabs_prompt": "Cozy melancholy dark fantasy game exploration loop, sparse gentle Celtic harp plucks, slow warm bowed cello swells, soft distant ethereal twilight pad, nocturnal sanctuary atmosphere, spacious and breathing with quiet gaps, seamless ambient loop, instrumental only",
+      "file_rel": "generated/music_sparse.mp3"
+    },
+    {
+      "id": "music_melodic",
+      "label": "Melodic",
+      "name": "Melodic Biome",
+      "bus": "Music",
+      "base_db": -14,
+      "duration_ms": 30000,
+      "elevenlabs_prompt": "Cozy mysterious dark fantasy RPG village and forest theme, wistful memorable acoustic harp and lute melody with gentle wooden flute echo and warm low strings, evoking a twilight folklore atmosphere, intimate and enchanting, instrumental only",
+      "file_rel": "generated/music_melodic.mp3"
+    },
+    {
+      "id": "music_dungeon_synth",
+      "label": "Dungeon Synth",
+      "name": "90s Dungeon Synth",
+      "bus": "Music",
+      "base_db": -14,
+      "duration_ms": 30000,
+      "elevenlabs_prompt": "Nostalgic 1990s dark fantasy dungeon synth blended with modern studio fidelity, warm analog poly-synth pads, haunting arpeggiated crystalline bell synth lead, subtle bowed cello underneath, retro RPG moonlit castle atmosphere, instrumental only",
+      "file_rel": "generated/music_dungeon_synth.mp3"
+    },
+    {
+      "id": "music_tension",
+      "label": "Tension/Silent",
+      "name": "Tension & Extraction",
+      "bus": "Music",
+      "base_db": -15,
+      "duration_ms": 30000,
+      "elevenlabs_prompt": "Dark fantasy stealth and extraction tension bed, minimal deep bowed contrabass drone, distant ominous subterranean pulse, eerie glassy shimmer harmonics, creeping danger in ancient ruins, sparse and suspenseful, instrumental only",
+      "file_rel": "generated/music_tension.mp3"
+    }
+  ],
+  "voice_lines": [
+    {
+      "id": "voice_hacker_intro_1",
+      "label": "Hacker: Sector 01",
+      "speaker": "Ancient Hacker",
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "model_id": "eleven_v3",
+      "bus": "SFX",
+      "base_db": -6,
+      "text": "[calm, eerie, hushed] Sector zero-one mounted... Three little sparks wandering my parchment again.",
+      "file_rel": "generated/voice_hacker_intro_1.mp3"
+    },
+    {
+      "id": "voice_hacker_intro_2",
+      "label": "Hacker: 1.44 MB",
+      "speaker": "Ancient Hacker",
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "model_id": "eleven_v3",
+      "bus": "SFX",
+      "base_db": -6,
+      "text": "[calm, mysterious, dry amusement] One-point-four-four megabytes of moonlight... still trying to read past the bad sectors, wizards?",
+      "file_rel": "generated/voice_hacker_intro_2.mp3"
+    },
+    {
+      "id": "voice_hacker_whisper_1",
+      "label": "Hacker: Seams",
+      "speaker": "Ancient Hacker",
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "model_id": "eleven_v3",
+      "bus": "SFX",
+      "base_db": -7,
+      "text": "[whispers, eerie] Mind the seams, wizard.",
+      "file_rel": "generated/voice_hacker_whisper_1.mp3"
+    },
+    {
+      "id": "voice_hacker_whisper_2",
+      "label": "Hacker: Crystals",
+      "speaker": "Ancient Hacker",
+      "voice_id": "pqHfZKP75CvOlQylNhV4",
+      "model_id": "eleven_v3",
+      "bus": "SFX",
+      "base_db": -7,
+      "text": "[whispers, ominous] Every crystal you drain writes my name deeper.",
+      "file_rel": "generated/voice_hacker_whisper_2.mp3"
+    },
+    {
+      "id": "voice_wizard_chant",
+      "label": "Wizard: Chant",
+      "speaker": "Wizard",
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "model_id": "eleven_v3",
+      "bus": "SFX",
+      "base_db": -8,
+      "text": "[whispers, focused] Lumen... vera.",
+      "file_rel": "generated/voice_wizard_chant.mp3"
+    },
+    {
+      "id": "voice_goblin_chitter",
+      "label": "Goblin: Chitter",
+      "speaker": "Root-Goblin",
+      "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+      "model_id": "eleven_v3",
+      "bus": "SFX",
+      "base_db": -8,
+      "text": "[giggles mischievously, raspy] Hehehe... shiny! Mine, mine!",
+      "file_rel": "generated/voice_goblin_chitter.mp3"
     }
   ]
 }

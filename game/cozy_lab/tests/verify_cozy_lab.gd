@@ -76,6 +76,7 @@ func _run() -> void:
 	_walking()
 	_reveal()
 	_reset()
+	_music()
 	_other_keys()
 	_breath()
 	_mana()
@@ -374,14 +375,17 @@ func _glyphs() -> void:
 	for mode: int in [DIORAMA, SHOULDER, EYES]:
 		rig.set_mode(mode, true)
 		var seen: Array[int] = []
+		var heard: Array[String] = []
 		var agree := true
 		for k in 3:
 			tap(KEY_G)
 			tick()
 			seen.append(main.ascii.mode)
 			agree = agree and main.hud.ascii == main.ascii.mode
+			heard.append(main.audio.get_ascii_audio_mode().effective_label)
 		check(agree and seen == [AsciiFx.AsciiMode.VIBRANT, AsciiFx.AsciiMode.OFF, AsciiFx.AsciiMode.SUBTLE],
 				"%s: G runs through Vibrant, Off and Subtle" % CameraRig.MODE_NAMES[mode])
+		check(heard == ["Cyber-Occult", "Organic", "Fracture"], "and the sounds go with it: %s" % ", ".join(heard))
 	rig.set_mode(DIORAMA, true)
 	tick()
 
@@ -657,6 +661,55 @@ func _reset() -> void:
 	main.ascii.set_mode(AsciiFx.AsciiMode.SUBTLE)
 	wait(60)
 	check(rig.is_settled(), "and the view comes to rest")
+
+
+func _music() -> void:
+	title("music and voices")
+	main.reset_lab()
+	var audio := main.audio
+	wait(120)
+	check(audio.music_index == 0 and audio.music_player.playing, "%s plays from the start" % audio.get_music_style().name)
+	var names: Array[String] = []
+	var told := true
+	for k in 4:
+		tap(KEY_N)
+		live_calm()
+		names.append(audio.get_music_style().name)
+		told = told and audio.music_index == (k + 1) % 4 and _said("Music: %s" % names[k])
+	check(told, "N goes on to %s, and says so" % ", ".join(names))
+	audio.set_music_style(3)
+	wait(180)
+	check(not audio.in_tension and not audio.music_player.playing, "the tension track keeps quiet at the overlook")
+	audio.set_music_style(0)
+
+	audio.voice_player.stop()
+	while main.vitals.get_stats().spell.id != "aether_surge":
+		tap(KEY_4)
+	var chants: Array[bool] = []
+	for k in 3:
+		if k == 2:
+			main._chant_wait = 0.0
+		main.vitals.reset()
+		wait(60)
+		main.vitals.mana = main.vitals.max_mana
+		check(tick(Vector2.ZERO, false, ground(12, 12), true).fired, "a surge")
+		chants.append(audio.voice_player.playing)
+		audio.voice_player.stop()
+	check(chants == [true, false, true], "the wizard chants over a surge, but not over the next one at once")
+	while main.vitals.get_stats().spell.id != "arcane_bolt":
+		tap(KEY_4)
+
+	var whispers: Array[AudioStream] = []
+	for k in 3:
+		main._whisper_wait = 0.0 if k < 2 else main._whisper_wait
+		tap(KEY_B)
+		whispers.append(audio.voice_player.stream if audio.voice_player.playing else null)
+		audio.voice_player.stop()
+		tap(KEY_B)
+		check(not audio.voice_player.playing, "no whisper on the way back")
+	check(whispers[0] != null and whispers[1] != null and whispers[0] != whispers[1] and whispers[2] == null, "the hacker whispers on a reveal, never twice alike and not at once again")
+	main.reset_lab()
+	_settle()
 
 
 func _other_keys() -> void:
@@ -1125,6 +1178,26 @@ func _satchel() -> void:
 	check(ui.sliders.size() == 5 and volumes.size() == 5 and AudioServer.get_bus_volume_db(bus) < -6.0, "5 sliders, and the one for effects turns them down to %.1f dB" % AudioServer.get_bus_volume_db(bus))
 	ui.sliders[2].value = loud
 
+	var lit := func(buttons: Array[Button]) -> int: return buttons.find_custom(func(b: Button) -> bool: return b.button_pressed)
+	var visual := main.ascii.mode
+	tap(KEY_N)
+	check(ui.is_open() and main.audio.music_index == 1 and lit.call(ui.music_buttons) == 1, "N changes the music here too, and the audio lab shows it")
+	at = ui.music_buttons[0].get_global_rect().get_center()
+	point(at)
+	button(MOUSE_BUTTON_LEFT, at, true)
+	button(MOUSE_BUTTON_LEFT, at, false)
+	check(main.audio.music_index == 0 and lit.call(ui.music_buttons) == 0, "a click there changes it back")
+	tap(KEY_G)
+	check(lit.call(ui.ascii_buttons) == 0 and ui.ascii_buttons[3].get_theme_color("font_color") == Main.Hud.CYAN, "G moves what Auto comes down to")
+	ui.ascii_buttons[1].pressed.emit()
+	tap(KEY_G)
+	tap(KEY_G)
+	check(main.ascii.mode == visual and main.audio.get_ascii_audio_mode().effective_label == "Organic" and lit.call(ui.ascii_buttons) == 1, "but not a mode picked by hand")
+	ui.ascii_buttons[0].pressed.emit()
+	ui.voice_button.pressed.emit()
+	check(main.audio.voice_player.playing and ui.voice_label.text == "Hacker: Sector 01", "Voice Test lets the hacker speak")
+	main.audio.voice_player.stop()
+
 	tap(KEY_TAB)
 	check(not ui.is_open(), "Tab shuts it")
 	tap(KEY_TAB)
@@ -1162,6 +1235,7 @@ func _extraction() -> void:
 		live_calm()
 	var part := main.loot.extraction_progress
 	check(main._busy and absf(part - 0.4) < 0.02 and main.hud.prompt_bar.visible and main.hud.prompt_text.text.contains("Waystone"), "after 2 s of F it is %.0f%% open" % (part * 100.0))
+	check(main.audio.in_tension, "which is a tense time for the music")
 	hold(KEY_F, false)
 	live_calm()
 	check(main.loot.extraction_progress == 0.0 and not main._busy and _count("") == 6, "letting go closes it and keeps the satchel")
@@ -1174,6 +1248,8 @@ func _extraction() -> void:
 	var ledger := main.ledger
 	check(ledger.expeditions_completed == 1 and _stashed() == 6 and ledger.stash_value() == worth and ledger.gold == 0, "6 finds worth %d g are in the bank" % ledger.stash_value())
 	check(main.inventory.used_slots() == 0 and main.hud.summary_panel.visible, "the satchel is empty and the summary is up")
+	live_calm()
+	check(not main.audio.in_tension, "and the tension gone")
 	var from := here()
 	hold(KEY_W, true)
 	tap(KEY_Z)

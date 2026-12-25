@@ -43,16 +43,35 @@ def env_file():
     return Path(base) / "1.44Floppy" / ".env" if base else None
 
 
+def load_windows_user_env(name):
+    if sys.platform != "win32":
+        return ""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as reg:
+            value, _kind = winreg.QueryValueEx(reg, name)
+            return str(value).strip()
+    except OSError:
+        return ""
+
+
 def load_key():
     key = os.environ.get(KEY_NAME, "").strip()
-    path = env_file()
-    if key or path is None or not path.is_file():
+    if key:
         return key
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        name, found, value = line.strip().removeprefix("export ").partition("=")
-        if found and name.strip() == KEY_NAME:
-            return value.strip().strip("\"'")
-    return ""
+    path = env_file()
+    if path is not None:
+        try:
+            if path.is_file():
+                for line in path.read_text(encoding="utf-8-sig").splitlines():
+                    name, found, value = line.strip().removeprefix("export ").partition("=")
+                    if found and name.strip() == KEY_NAME:
+                        val = value.strip().strip("\"'")
+                        if val:
+                            return val
+        except OSError:
+            pass
+    return load_windows_user_env(KEY_NAME)
 
 
 def load_manifest():

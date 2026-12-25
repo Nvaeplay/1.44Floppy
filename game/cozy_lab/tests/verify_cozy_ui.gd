@@ -313,6 +313,7 @@ func _check_satchel(hud: CozyHud) -> void:
 	_check_sorting(ui, inventory)
 	_check_stash(ui, ledger)
 	_check_volumes(ui, audio)
+	await _check_lab(ui, audio)
 	_check_reveal(ui)
 	await _check_ui_layout(ui, inventory)
 	check(sounds.all(func(event_name: String) -> bool: return Audio.UI_EVENTS.has(event_name)), "every sound asked for exists")
@@ -321,6 +322,8 @@ func _check_satchel(hud: CozyHud) -> void:
 	bare.setup(Inventory.new(), ledger)
 	bare.set_open(true)
 	check(bare.sliders.all(func(slider: HSlider) -> bool: return not slider.editable), "without sound the sliders are locked")
+	bare.sync_audio_lab()
+	check(_lab_buttons(bare).all(func(b: Button) -> bool: return b.disabled and not b.button_pressed), "and the audio lab with them")
 	bare.queue_free()
 	ui.queue_free()
 	audio.queue_free()
@@ -490,6 +493,50 @@ func _check_volumes(ui: InventoryUi, audio: Audio) -> void:
 	check(slider.value > 90.0, "and the mouse moves a slider")
 
 
+## With real clicks.
+func _check_lab(ui: InventoryUi, audio: Audio) -> void:
+	await process_frame
+	var labels := audio.get_music_styles().map(func(s: Dictionary) -> String: return s.label)
+	check(ui.music_buttons.map(func(b: Button) -> String: return b.text) == labels, "a button for each music style %s" % [labels])
+	check(ui.ascii_buttons.map(func(b: Button) -> String: return b.text) == Audio.ASCII_AUDIO_LABELS, "and for each ASCII audio mode")
+	check(_lit(ui.music_buttons) == [0] and _lit(ui.ascii_buttons) == [0], "the first of each is lit")
+	check(_lab_buttons(ui).all(func(b: Button) -> bool: return not b.disabled and b.focus_mode == Control.FOCUS_NONE), "none takes the focus")
+	sounds.clear()
+	for k: int in [1, 2, 3, 3, 0]:
+		_click(ui.music_buttons[k].get_global_rect().get_center())
+		check(audio.music_index == k and _lit(ui.music_buttons) == [k], "a click plays %s" % ui.music_buttons[k].text)
+	for k: int in [1, 2, 3, 3, 0]:
+		_click(ui.ascii_buttons[k].get_global_rect().get_center())
+		check(audio.get_ascii_audio_mode().override_mode == k and _lit(ui.ascii_buttons) == [k], "a click sets %s" % ui.ascii_buttons[k].text)
+	check(sounds.size() == 10 and sounds.all(func(event_name: String) -> bool: return event_name == "click"), "each is heard")
+
+	var font := ui.voice_label.get_theme_font("font")
+	for line in audio.get_voice_lines():
+		_click(ui.voice_button.get_global_rect().get_center())
+		check(ui.voice_label.text == line.label and audio.voice_player.playing, "Voice Test says " + line.label)
+		check(font.get_string_size(line.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x <= ui.voice_label.size.x, "and its name fits")
+	audio.voice_player.stop()
+
+	audio.cycle_music_style()
+	audio.set_visual_ascii_mode(1)
+	ui.sync_audio_lab()
+	check(_lit(ui.music_buttons) == [1] and _lit(ui.ascii_buttons) == [0], "a style set elsewhere shows")
+	var named := func(k: int) -> bool: return ui.ascii_buttons[k].get_theme_color("font_color") == CozyHud.CYAN
+	check(range(4).filter(named) == [3], "as does what Auto comes down to")
+	audio.set_music_style(0)
+	audio.set_visual_ascii_mode(0)
+	ui.refresh()
+	check(_lit(ui.music_buttons) == [0] and range(4).filter(named) == [2], "refresh() sees to it too")
+
+
+func _lab_buttons(ui: InventoryUi) -> Array[Button]:
+	return ui.music_buttons + ui.ascii_buttons + [ui.voice_button] as Array[Button]
+
+
+func _lit(buttons: Array[Button]) -> Array:
+	return range(buttons.size()).filter(func(k: int) -> bool: return buttons[k].button_pressed)
+
+
 func _check_reveal(ui: InventoryUi) -> void:
 	var before := ui._card_box.border_color
 	ui.set_reveal(1.0)
@@ -523,6 +570,8 @@ func _check_ui_layout(ui: InventoryUi, inventory: Inventory) -> void:
 		ui.use_button, ui.drop_button, ui.value_button, ui.rarity_button, ui.stash_label, ui.stash_names, ui.sell_button]
 	parts.append_array(ui.cells)
 	parts.append_array(ui.sliders)
+	parts.append_array(_lab_buttons(ui))
+	parts.append(ui.voice_label)
 	for window in WINDOWS:
 		root.size = window
 		await process_frame

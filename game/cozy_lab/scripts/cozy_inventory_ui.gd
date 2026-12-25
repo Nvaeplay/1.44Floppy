@@ -18,7 +18,7 @@ signal item_dropped(item_id: String, qty: int, rarity: String, value: int)
 ## A name for CozyAudio.play_ui_event(). Nothing is played from here.
 signal ui_sound(event_name: String)
 
-const CARD_SIZE := Vector2(760, 480)
+const CARD_SIZE := Vector2(760, 528)
 const BUSES: Array[String] = ["Master", "Ambience", "SFX", "Music", "UI"]
 const COLUMNS := 5
 const CELL_GAP := 6
@@ -28,6 +28,10 @@ const LOW_CELL_HEIGHT := 66.0       ## for a satchel of four rows
 const INSPECTOR_WIDTH := 286.0
 const LEATHER := Color("1a1030")
 const HINT := "Click an item to inspect it. Click it again to move it."
+## The Dev Audio Lab, in the order of CozyAudio.MUSIC_STYLES and CozyAudio.AsciiAudioMode.
+const MUSIC_LABELS: Array[String] = ["Sparse", "Melodic", "Dungeon Synth", "Tension/Silent"]
+const ASCII_LABELS: Array[String] = ["Auto [G]", "Organic", "Fracture", "Cyber-Occult"]
+const NO_LINE := "No line played yet"
 ## How many corners the plate behind an emblem has.
 const EMBLEM_SIDES := {"crystal": 4, "relic": 6, "scroll": 5, "artifact": 8, "consumable": 24}
 
@@ -62,6 +66,10 @@ var rarity_button: Button
 var sell_button: Button
 var sliders: Array[HSlider] = []    ## in the order of BUSES, 0 to 100
 var percents: Array[Label] = []
+var music_buttons: Array[Button] = []
+var ascii_buttons: Array[Button] = []
+var voice_button: Button
+var voice_label: Label
 
 var _inventory: RefCounted
 var _ledger: RefCounted
@@ -186,7 +194,7 @@ func _ready() -> void:
 	_fit_window()
 
 
-## `audio` is a CozyAudio. Without one the volume sliders are greyed out.
+## `audio` is a CozyAudio. Without one the volume sliders and the audio lab are greyed out.
 func setup(inventory: RefCounted, ledger: RefCounted, audio: Node = null) -> void:
 	if _inventory != null and _inventory.changed.is_connected(_on_changed):
 		_inventory.changed.disconnect(_on_changed)
@@ -238,6 +246,22 @@ func refresh() -> void:
 	_show_item()
 	_show_stash()
 	_show_volumes()
+	sync_audio_lab()
+
+
+## Lights up the music style and the ASCII audio mode now set. Under Auto the mode it comes
+## down to has its name in cyan. Call it when either is changed from elsewhere.
+func sync_audio_lab() -> void:
+	var heard := is_instance_valid(_audio)
+	for button: Button in music_buttons + ascii_buttons + [voice_button]:
+		button.disabled = not heard
+	var style: int = _audio.get_music_style().index if heard else -1
+	for k in music_buttons.size():
+		music_buttons[k].set_pressed_no_signal(k == style)
+	var mode: Dictionary = _audio.get_ascii_audio_mode() if heard else {"override_mode": -1, "effective_mode": -1}
+	for k in ascii_buttons.size():
+		ascii_buttons[k].set_pressed_no_signal(k == mode.override_mode)
+		ascii_buttons[k].add_theme_color_override("font_color", Hud.CYAN if k == mode.effective_mode else Hud.IVORY)
 
 
 ## 0 is the surface, 1 the circuitry beneath. Safe to call every tick.
@@ -332,6 +356,22 @@ func _set_volume(percent: float, k: int) -> void:
 	percents[k].text = "%d%%" % roundi(percent)
 	if is_instance_valid(_audio):
 		_audio.set_bus_volume(BUSES[k], percent / 100.0)
+
+
+func _pick_music(index: int) -> void:
+	_audio.set_music_style(index)
+	ui_sound.emit("click")
+	sync_audio_lab()
+
+
+func _pick_ascii(index: int) -> void:
+	_audio.set_ascii_audio_mode(index)
+	ui_sound.emit("click")
+	sync_audio_lab()
+
+
+func _test_voice() -> void:
+	voice_label.text = _audio.cycle_voice_test().get("label", NO_LINE)
 
 
 func _on_changed() -> void:
@@ -468,6 +508,7 @@ func _make_card() -> void:
 	stack.add_child(_make_line())
 	_make_stash(stack)
 	_make_mixer(stack)
+	_make_lab(stack)
 
 
 func _make_header(stack: Control) -> void:
@@ -597,6 +638,37 @@ func _make_mixer(stack: Control) -> void:
 		sliders.append(slider)
 
 
+## Two rows, for one would be too wide.
+func _make_lab(stack: Control) -> void:
+	var lab := Hud._make_stack(VBoxContainer.new(), 4)
+	stack.add_child(lab)
+	var top := Hud._make_stack(HBoxContainer.new(), 6)
+	lab.add_child(top)
+	var heading := Hud._make_label("DEV AUDIO LAB", 11, Hud.CYAN)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_accented.append(heading)
+	top.add_child(heading)
+	top.add_child(Hud._make_label("Music [N]", 11, Hud.MUTED))
+	for k in MUSIC_LABELS.size():
+		music_buttons.append(_make_toggle(MUSIC_LABELS[k], _pick_music.bind(k)))
+		top.add_child(music_buttons[k])
+	var low := Hud._make_stack(HBoxContainer.new(), 6)
+	lab.add_child(low)
+	low.add_child(Hud._make_label("ASCII Audio", 11, Hud.MUTED))
+	for k in ASCII_LABELS.size():
+		ascii_buttons.append(_make_toggle(ASCII_LABELS[k], _pick_ascii.bind(k)))
+		low.add_child(ascii_buttons[k])
+	voice_label = Hud._make_label(NO_LINE, 11, Hud.IVORY)
+	voice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	voice_label.clip_text = true
+	voice_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	voice_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	low.add_child(voice_label)
+	voice_button = _make_button("Voice Test", _test_voice)
+	_make_small(voice_button)
+	low.add_child(voice_button)
+
+
 static func _make_line() -> ColorRect:
 	var line := ColorRect.new()
 	line.color = Hud.BEVEL_LIGHT
@@ -626,3 +698,26 @@ static func _make_button(text: String, action: Callable) -> Button:
 		button.add_theme_stylebox_override(state, box)
 	button.pressed.connect(action)
 	return button
+
+
+## A small button that stays lit while it is the one chosen.
+static func _make_toggle(text: String, action: Callable) -> Button:
+	var button := _make_button(text, action)
+	button.toggle_mode = true
+	var lit: StyleBoxFlat = button.get_theme_stylebox("pressed").duplicate()
+	lit.bg_color = Hud.CYAN.darkened(0.65)
+	lit.border_color = Hud.CYAN
+	for state: String in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, lit)
+	_make_small(button)
+	return button
+
+
+static func _make_small(button: Button) -> void:
+	button.add_theme_font_size_override("font_size", 11)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var box: StyleBoxFlat = button.get_theme_stylebox(state)
+		box.content_margin_left = 8.0
+		box.content_margin_right = 8.0
+		box.content_margin_top = 1.0
+		box.content_margin_bottom = 1.0
