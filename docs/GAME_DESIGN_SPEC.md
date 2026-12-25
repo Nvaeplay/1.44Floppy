@@ -19,9 +19,12 @@
 
 ---
 
-## 3. World Architecture & Scale Path (Locked Q7)
-- **Map 1 — The Moonlit Basin (`game/cozy_lab/`, currently `88 m × 88 m`, 8 interconnected regions, `4,348 m²` playable + 3-floor Castle):** Official primary vertical-slice raid map covering Sanctuary, Oracle's Bastion (3 floors + North Postern & East Arch exits), Whispering Root-Hollow, Sunken Waystone Cove, Emerald Fen & Herbalist Glade, Starlit Moor & Oracle Terrace (2nd Waystone), Briarwood Deep & Goblin Hollow (Root Grotto), and Moonfall Ruins.
-- **Map 2 — Bright Sands–Scale Province (`game/province/`, `640 m × 640 m`):** Scheduled for **Phase 8**, once the full Progression Loop (Phase 6) and Multiplayer Trio Co-op (Phase 7) are proven rock-solid.
+## 3. World Architecture & Target Scale Path (Updated 2026-12-25)
+- **Current Playable Slice — The Moonlit Basin (`game/cozy_lab/`, currently `88 m × 88 m`, 8 interconnected regions, `4,348 m²` playable + 3-floor mountainside Castle):** Vertical-slice raid map covering Sanctuary, Oracle's Bastion (3 floors + North Postern & East Arch exits), Whispering Root-Hollow, Sunken Waystone Cove, Emerald Fen & Herbalist Glade, Starlit Moor & Oracle Terrace (2nd Waystone), Briarwood Deep & Goblin Hollow (Root Grotto), and Moonfall Ruins.
+- **Long-Term Target World Dimensions — Bright Sands Scale (*The Cycle: Frontier*), Original Geography Only:**
+  - **Layout copying is deprecated:** Do **NOT** copy Bright Sands' layout, POI arrangement, or map geometry (the earlier `game/province/` prototype remains preserved purely as a historical archive).
+  - **Target playable dimensions:** Eventually scale **1.44 Floppy's own original cozy dark-fantasy world** up to the **overall dimensions and traversal scale of Bright Sands** (`~1.5 km × 1.5 km` to `~2.0 km × 2.0 km` open extraction basin, roughly `2–4 km²` total footprint, streamed through an active neighborhood window with geographically consistent macro-LOD distant vistas).
+  - **Scaling discipline:** Grow the original world organically (rolling valleys, mountain-integrated strongholds, deep forests, ruins, rivers, and multiple extraction routes) rather than inflating empty flat ground or pasting Bright Sands' floorplan.
 
 ---
 
