@@ -2,13 +2,12 @@
 
 > **Purpose:** Single source of truth for model transitions, overnight `/goal` continuity, and quota-reset handoffs. Update this file at the end of every completed wave or model switch so no context is lost and no work is duplicated.
 
-- **Last Updated:** 2026-12-24 19:52 (local)
-- **Active Phase:** **Phase 4 — Magical Extraction Gameplay Loop COMPLETE & GPU-VERIFIED!** Full extraction loop integrated into `game/cozy_lab/cozy_lab.tscn` (`9/9` headless test suites + `--quit-after 30` verified on **NVMe `C:`** at `C:\Users\edbeltran\AppData\Local\Programs\1.44Floppy\game` with `0` errors; live **RTX 3070 Ti `1920×1080` Vulkan** extraction showcase frames visually verified with `0` engine errors/warnings; `build/floppy.exe` untouched at `91,648` B / `5.24%`).
+- **Last Updated:** 2026-12-24 21:06 (local)
+- **Active Phase:** **Phase 4 — Magical Extraction Gameplay Loop + Dev Audio Lab COMPLETE, GPU-VERIFIED & MERGED TO `main` (`v0.4-extraction-loop`)!** Full extraction loop + 4-style live Dev Audio Lab (`N` music cycler, `[G]`-linked/overrideable ASCII audio modes, 6 voice lines, 26 live ElevenLabs Wave 1 Pilot `.mp3` files) verified across all 9 test suites on **NVMe `C:`** (`C:\Users\edbeltran\AppData\Local\Programs\1.44Floppy\game`, `0` errors) and live **RTX 3070 Ti `1920×1080` Vulkan** (`0` engine errors; `build/floppy.exe` untouched at `91,648` B / `5.24%`).
 - **Version Control & NVMe `C:` Deploy:**
   - Public GitHub repo: `https://github.com/Nvaeplay/1.44Floppy`
-  - `main` baseline commit `5fa94c5` (tagged `v0.3-cozy-lab-baseline`)
-  - Active feature branch: `feat/phase4-extraction-loop` (Phase 4 Magical Extraction Loop + NVMe `C:` deploy script `scripts/deploy.ps1`)
-  - Runtime profile & optional `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo).
+  - Tags: `v0.3-cozy-lab-baseline` (`5fa94c5`) → `v0.4-extraction-loop` (merged onto `main`)
+  - Runtime profile & optional `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo). ElevenCreative MCP removed from project; Python REST pipeline (`generate_elevenlabs_sfx.py` / `generate_elevenlabs_pilot.py`) active (`2,249 / 131,000` Creator credits used).
 - **Preserved Scenes (100% Untouched):**
   - `game/diorama/diorama.tscn` (original art-reference diorama)
   - `game/province/province.tscn` (640 m Bright Sands province + West Bank Beauty Slice)
@@ -27,7 +26,7 @@
 - **Win32 C Jam Build:** `build/floppy.exe` = `91,648` bytes (`5.24%` of `1,747,560` via `tools/size.ps1`)
 - **Artistic Reference Diorama (`game/diorama/`):** `165/165` headless checks passing (`verify_diorama.gd`, `0` engine errors/warnings, `86,793` tris, `15` point lights, 8 production `.glb`s in `game/diorama/assets/models/`)
 - **Blender Spike Archive:** All 5 folders intact under `game/diorama/blender_spike/` (`gpt`, `helium`, `neon`, `neon_high`, `opus`)
-- **Git Status:** Initialized & pushed publicly to `https://github.com/Nvaeplay/1.44Floppy` (`main` at `5fa94c5` / tag `v0.3-cozy-lab-baseline`; Phase 4 committed & pushed on `feat/phase4-extraction-loop`).
+- **Git Status:** Initialized & pushed publicly to `https://github.com/Nvaeplay/1.44Floppy` (`main` synced with `v0.4-extraction-loop`; prior baseline tagged `v0.3-cozy-lab-baseline`).
 
 ---
 
@@ -76,8 +75,10 @@
 - **Lead Integration & Vulkan Showcase (`cozy_main.gd`, `cozy_regions.gd`, `cozy_creatures.gd`, `verify_cozy_lab.gd`, `capture_extraction_showcase.gd`):** Full extraction loop wired with conflict-free controls (`Tab` Inventory, `B`/`~` Reveal, `F` Hold Siphon/Loot/Extract, `4`/Scroll Spell, `5`/Ctrl Aegis), `200 checks ALL OK` on NVMe `C:`, and 3 live RTX 3070 Ti `1920×1080` Vulkan showcase PNGs inspected (`0` engine errors).
 - **Docs & NVMe `C:` Deploy:** `docs/EXTRACTION_PHASE_CHECKLIST.md`, `docs/MAGIC_SYSTEM_DEBRIEF.md`, `docs/ELEVENLABS_AUDIO_SETUP.md`, `docs/WORLD_ARCHITECTURE_PRINCIPLES.md`, and `scripts/deploy.ps1`.
 
+- **Dev Audio Lab & Wave 1 ElevenLabs Pilot (`docs/AUDIO_CREATIVE_DIRECTION.md`, `generate_elevenlabs_pilot.py`, `cozy_audio.gd`, `cozy_inventory_ui.gd`, `cozy_main.gd`):** 4 live-switchable music styles (`N` hotkey + `Tab` strip: `Sparse`, `Melodic`, `Dungeon Synth`, `Tension/Silent`), `[G]`-linked + overrideable ASCII audio mode (`Auto`/`Organic`/`Fracture`/`Cyber-Occult`), 6 character voices (`Voice Test`), 26 live `.mp3` files generated (`2,249` credits used), verified on NVMe `C:` (`verify_cozy_audio` `215` ok, `verify_cozy_ui` `223` ok, `verify_cozy_lab` `221` ok) and RTX 3070 Ti Vulkan (`0` errors).
+
 ## In-Flight Background Tasks
-- None. Phase 4 Magical Extraction Loop is complete, verified across all 9 test suites on NVMe `C:`, visually verified on RTX 3070 Ti Vulkan (`0` errors), and pushed to `feat/phase4-extraction-loop`. External blocker remaining: `ELEVENLABS_API_KEY` not yet configured by user (procedural audio fallbacks active until set).
+- None. Phase 4 Magical Extraction Loop + Dev Audio Lab merged cleanly into `main` and tagged `v0.4-extraction-loop`. Ready for Phase 5 (Audio Wave 2, Progression/Merchant/Satchel Upgrades, or World Expansion).
 
 ---
 
