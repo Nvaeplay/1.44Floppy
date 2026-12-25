@@ -7,8 +7,18 @@ extends Node3D
 ##
 ## The castle does not know the land around it. Under the north ramp and outside the walls
 ## height_at() answers NAN, which means "ask the terrain".
+##
+## It comes in two versions that share floors, stairs, rooms and everything the game asks
+## about. Version A is built from the paints alone. Version B swaps the outer walls, the roof
+## and the showpieces for Blender models: a bastion grown out of the mountain. Both are always
+## built; set_art_version() only decides which one is seen and bumped into.
 
 const Mats := preload("res://province/scripts/province_materials.gd")
+const Models := preload("res://diorama/scripts/glb_loader.gd")
+const MODEL_FILE := "res://cozy_lab/assets/models_v2/%s_v2.glb"
+const MODELS: Array[String] = ["castle_mountain_envelope", "castle_rock_interior", "castle_cliff_turret",
+	"castle_balcony_overhang", "castle_chandelier", "castle_bookshelf", "castle_scrying_orb", "castle_banner",
+	"oracle_scholar"]
 
 # Shape of the building
 
@@ -54,6 +64,33 @@ const BALCONY := Rect2(8.0, -15.0, 8.2, 3.0)
 const VAULT := Rect2(9.0, -27.2, 6.0, 5.2)
 const SECRET := Rect2(23.4, -16.8, 4.0, 4.2)
 const DAIS := Vector3(18.0, F3, -20.0)
+
+# Where version B stands
+
+const MOUNTAIN := Vector3(18.0, 2.0, -20.0)
+const CLIFF_TURRET := Vector3(6.88, 1.0, -28.46)
+const OVERHANG := Vector3(20.86, 10.4, -11.39)
+const PORTAL := Vector2(3.6, 3.4)     ## clear width and height of its five gates
+## The feet of the crags that reach into the rooms: the floors they stand on, then the corners.
+const CRAGS: Array[Array] = [
+	[[1, 2, 3], 8.3, -27.7, 9.35, -25.92], [[1, 2, 3], 9.35, -27.7, 10.6, -26.75],
+	[[1, 2, 3], 8.3, -23.35, 9.3, -21.15], [[1, 2, 3], 8.3, -19.2, 9.3, -17.85],
+	[[1, 2, 3], 13.8, -27.7, 15.2, -26.75], [[1, 2, 3], 19.8, -13.3, 21.1, -12.3],
+	[[1, 2, 3], 23.9, -13.3, 25.35, -12.3],
+	[[1], 26.65, -15.7, 27.7, -13.35], [[1], 26.6, -13.35, 27.7, -12.3],
+	[[2, 3], 26.7, -22.2, 27.7, -20.85], [[2, 3], 26.75, -19.15, 27.7, -17.9],
+	[[2, 3], 26.77, -15.9, 27.7, -14.45], [[2, 3], 26.75, -13.5, 27.7, -12.3],
+]
+## The foot of the mountain outside the walls, clear of the gates and the south warden's round.
+const CLIFFS: Array[Rect2] = [
+	Rect2(5.6, -28.5, 2.4, 17.7),
+	Rect2(7.9, -12.0, 4.5, 1.2), Rect2(12.4, -12.0, 0.8, 0.45), Rect2(16.8, -12.0, 0.8, 0.4),
+	Rect2(17.6, -12.0, 1.0, 1.2), Rect2(18.9, -12.0, 9.1, 1.7),
+	Rect2(28.0, -30.0, 2.6, 9.4), Rect2(28.0, -20.6, 0.45, 0.75), Rect2(28.0, -16.15, 0.45, 0.95),
+	Rect2(28.0, -15.2, 2.6, 4.8),
+	Rect2(7.5, -30.6, 7.9, 2.6), Rect2(15.4, -28.45, 0.75, 0.45), Rect2(19.85, -28.45, 2.15, 0.45),
+	Rect2(22.0, -30.6, 8.0, 2.6),
+]
 
 # Bodies
 
@@ -267,6 +304,7 @@ class Solid:
 	var low := 0.0
 	var high := 0.0
 	var opaque := true               ## stops a camera too
+	var art := ""                    ## the only version it stands in, if not both
 
 	func reach() -> float:
 		return half.length() if shape == Shape.BOX else radius
@@ -297,8 +335,9 @@ var _paints := {}
 var _reveal_paints: Array[ShaderMaterial] = []
 var _books := {}                      ## part name -> [Array of Transform3D, Array of Color]
 var _solids: Array[Solid] = []
-var _grid := {}                       ## Vector2i -> Array of Solid
-var _lamps: Array[Dictionary] = []    ## pos, floor, color, energy, range
+var _grids := {"A": {}, "B": {}}      ## version -> {Vector2i -> Array of Solid}
+var _grid: Dictionary = _grids.B      ## the one in use
+var _lamps: Array[Dictionary] = []    ## pos, floor, color, energy, range, art
 var _lights: Array[OmniLight3D] = []
 var _light_lamp: Array[int] = []
 var _light_timer := 0.0
@@ -309,10 +348,22 @@ var _markers: Array[Node3D] = []
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
 var _reveal := 0.0
-var _triangles := 0
-var _book_count := 0
-var _colliders := 0
+var _triangles := {"": 0, "A": 0, "B": 0}
+var _book_count := {"": 0, "A": 0, "B": 0}
+var _colliders := {"": 0, "A": 0, "B": 0}
 var _built := false
+
+# The two versions
+
+var _art := ""                        ## what is being built belongs to "A", to "B" or to both
+var _use_v2 := true
+var _v2_loaded := false
+var _owned := {"A": [], "B": []}      ## version -> nodes shown only there
+var _bodies := {"A": [], "B": []}     ## version -> bodies that are solid only there
+var _whole := {}                      ## name of a part made for one version -> that version
+var _models := {}                     ## file name -> Node3D to copy
+var _astrolabe: Array[Node3D] = []
+var _scholars: Array[Node3D] = []
 
 
 func _init() -> void:
@@ -341,13 +392,41 @@ func setup() -> void:
 	_build_sanctum()
 	_build_roof()
 	_build_ramp()
+	_v2_loaded = _load_models()
+	if _v2_loaded:
+		_build_v2()
 	_build_traces()
 	_build_markers()
 	_commit()
 	_build_bodies()
 	_build_lights()
+	set_art_version(_use_v2)
 	set_reveal(0.0)
 	update_cutaway(Vector3(INF, 0.0, INF), true)
+
+
+# The two versions
+
+## Shows version B, the bastion in the mountain, or version A, the castle built in code. May
+## be called at any time. Without its models there is no version B, and A stays.
+func set_art_version(use_v2: bool) -> void:
+	_use_v2 = use_v2 and (_v2_loaded or not _built)
+	var active := _version()
+	for art: String in _owned:
+		for node: Node3D in _owned[art]:
+			node.visible = art == active
+		for body: StaticBody3D in _bodies[art]:
+			body.collision_layer = SOLID_LAYER if art == active else 0
+	_grid = _grids[active]
+	_light_timer = 0.0
+
+
+func get_art_version() -> bool:
+	return _use_v2
+
+
+func _version() -> String:
+	return "B" if _use_v2 else "A"
 
 
 # The questions the rest of the game asks
@@ -481,15 +560,29 @@ func get_stats() -> Dictionary:
 	var shown := 0
 	for light in _lights:
 		shown += int(light.visible)
-	return {"triangles": _triangles, "books": _book_count, "lights": _lights.size(), "lights_lit": shown,
-		"lamps": _lamps.size(), "solids": _solids.size(), "colliders": _colliders, "meshes": _count_meshes(self),
+	var here := ["", _version()]
+	return {"triangles": _tally(_triangles), "books": _tally(_book_count), "lights": _lights.size(), "lights_lit": shown,
+		"lamps": _lamps.filter(func(lamp: Dictionary) -> bool: return lamp.art in here).size(),
+		"solids": _solids.filter(func(solid: Solid) -> bool: return solid.art in here).size(),
+		"colliders": _tally(_colliders), "meshes": _count_meshes(self),
 		"floors": 3, "lore": LORE.size(), "oracles": _oracles.size(), "chests": CHESTS.size(),
-		"crystals": CRYSTALS.size(), "guards": BEATS.size()}
+		"crystals": CRYSTALS.size(), "guards": BEATS.size(), "art_version": _use_v2, "v2_loaded": _v2_loaded}
+
+
+## What both versions share and what the one in use adds.
+func _tally(counts: Dictionary) -> int:
+	return counts[""] + counts[_version()]
 
 
 func is_part_shown(part: String) -> bool:
 	var node: Node3D = _parts.get(part)
-	return node != null and node.visible and (node.get_parent() == self or (node.get_parent() as Node3D).visible)
+	if node == null:
+		return false
+	while node != self:
+		if not node.visible:
+			return false
+		node = node.get_parent() as Node3D
+	return true
 
 
 # Every frame
@@ -515,20 +608,32 @@ func step(dt: float, player_pos: Vector3, is_first_person: bool) -> void:
 	_orb.rotation.y = _clock * 0.2
 	for i in _oracles.size():
 		_step_oracle(_oracles[i], i, dt, player_pos)
+	# The tilt of these rings is modelled, so they only need turning.
+	for i in _astrolabe.size():
+		_astrolabe[i].rotation = Vector3(_clock * (0.16 + 0.07 * i), _clock * (0.30 - 0.12 * i), 0.0)
+	for i in _scholars.size():
+		_turn_oracle(_scholars[i], dt, player_pos)
+		var glow := _scholars[i].get_node("OrbGlow") as Node3D
+		var rest: Vector3 = glow.get_meta("rest")
+		glow.position = rest + Vector3(0.04 * sin(_clock * 0.7 + i), 0.05 * sin(_clock * 1.3 + i * 2.0), 0.0)
+
+
+func _step_oracle(oracle: Node3D, i: int, dt: float, player_pos: Vector3) -> void:
+	_turn_oracle(oracle, dt, player_pos)
+	var breath := sin(_clock * 1.3 + i * 2.0)
+	oracle.position.y = F3 + 0.03 + 0.02 * breath
+	var orb := oracle.get_node("Orb") as Node3D
+	orb.position = Vector3(0.30 * sin(_clock * 0.7 + i), 1.12 + 0.07 * breath, 0.52 + 0.06 * cos(_clock * 0.7 + i))
 
 
 ## Turns toward whoever comes close, and otherwise watches the orb.
-func _step_oracle(oracle: Node3D, i: int, dt: float, player_pos: Vector3) -> void:
+func _turn_oracle(oracle: Node3D, dt: float, player_pos: Vector3) -> void:
 	var look := DAIS - oracle.position
 	var near := player_pos - oracle.position
 	if absf(near.y) < 1.5 and near.length() < 4.5:
 		look = near
 	if Vector2(look.x, look.z).length() > 0.05:
 		oracle.rotation.y = lerp_angle(oracle.rotation.y, atan2(look.x, look.z), 1.0 - exp(-3.0 * dt))
-	var breath := sin(_clock * 1.3 + i * 2.0)
-	oracle.position.y = F3 + 0.03 + 0.02 * breath
-	var orb := oracle.get_node("Orb") as Node3D
-	orb.position = Vector3(0.30 * sin(_clock * 0.7 + i), 1.12 + 0.07 * breath, 0.52 + 0.06 * cos(_clock * 0.7 + i))
 
 
 ## Seen from above, the floors over the player's head, that floor's ceiling and the walls
@@ -550,6 +655,16 @@ func update_cutaway(player_pos: Vector3, is_first_person: bool) -> void:
 		_show("%d/WallE" % i, not (here and back.x > 0.2))
 		_show("%d/WallW" % i, not (here and back.x < -0.2))
 	_show("Roof", not cut)
+	if not _v2_loaded:
+		return
+	# The mountain goes by whole storeys. Its top storey holds the roof too, so a kerb takes
+	# the place of the sanctum's walls.
+	_show("EnvFloor2Rock", not cut or inside >= 2)
+	for title: String in ["EnvFloor3Spire", "CliffTurret", "BalconyOverhang"]:
+		_show(title, not cut)
+	for i in range(1, 4):
+		_show("IntRockF%d" % i, not cut or i <= inside)
+	_show("Kerb", cut and inside == 3)
 
 
 func set_reveal(amount: float) -> void:
@@ -612,6 +727,7 @@ func _cell(x: float, z: float) -> Vector2i:
 
 
 func _add_solid(solid: Solid) -> void:
+	solid.art = _art
 	_solids.append(solid)
 	var far := solid.reach() + CELL_MARGIN
 	var first := _cell(solid.at.x - far, solid.at.y - far)
@@ -619,9 +735,13 @@ func _add_solid(solid: Solid) -> void:
 	for j in range(first.y, last.y + 1):
 		for i in range(first.x, last.x + 1):
 			var key := Vector2i(i, j)
-			if not _grid.has(key):
-				_grid[key] = []
-			_grid[key].append(solid)
+			for art: String in _grids:
+				if not solid.art in ["", art]:
+					continue
+				var grid: Dictionary = _grids[art]
+				if not grid.has(key):
+					grid[key] = []
+				grid[key].append(solid)
 
 
 func _solid_box(x0: float, z0: float, x1: float, z1: float, low: float, high: float, opaque := true) -> void:
@@ -702,10 +822,45 @@ func _new_part(title: String, parent: Node3D, at := Vector3.ZERO) -> Node3D:
 	node.position = at
 	parent.add_child(node)
 	_parts[title] = node
+	if _built and not _art.is_empty():
+		_whole[title] = _art
+		_own(node)
 	return node
 
 
+## Lets the version being built decide whether a node is seen. What hangs below such a node
+## goes along with it.
+func _own(node: Node3D) -> void:
+	if not node.get_parent() in _owned[_art]:
+		_owned[_art].append(node)
+
+
+## Geometry of a single version is gathered apart, as "part@version".
+func _key(part: String) -> String:
+	return part if _art.is_empty() or not _built or _whole.has(part) else "%s@%s" % [part, _art]
+
+
+func _art_of(key: String) -> String:
+	return key.get_slice("@", 1) if "@" in key else _whole.get(key, "")
+
+
+## The node that carries a key: the part itself, or a holder for one version inside it.
+func _home(key: String) -> Node3D:
+	var part: Node3D = _parts[key.get_slice("@", 0)]
+	if not "@" in key:
+		return part
+	var title := "Version%s" % _art_of(key)
+	var holder := part.get_node_or_null(title) as Node3D
+	if not holder:
+		holder = Node3D.new()
+		holder.name = title
+		part.add_child(holder)
+		_owned[_art_of(key)].append(holder)
+	return holder
+
+
 func _on(part: String, paint: String) -> Batch:
+	part = _key(part)
 	if not _batches.has(part):
 		_batches[part] = {}
 	var paints: Dictionary = _batches[part]
@@ -724,8 +879,8 @@ func _commit() -> void:
 			node.material_override = _paints[paint]
 			if paint in ["flame", "glow", "shaft", "trace"]:
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			(_parts[part] as Node3D).add_child(node)
-			_triangles += batch.triangles()
+			_home(part).add_child(node)
+			_triangles[_art_of(part)] += batch.triangles()
 	_batches.clear()
 	for part: String in _books:
 		_commit_books(part)
@@ -749,12 +904,14 @@ func _commit_books(part: String) -> void:
 	node.multimesh = many
 	node.material_override = _paints.cloth
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	(_parts[part] as Node3D).add_child(node)
-	_book_count += places.size()
-	_triangles += places.size() * shape.triangles()
+	_home(part).add_child(node)
+	_book_count[_art_of(part)] += places.size()
+	_triangles[_art_of(part)] += places.size() * shape.triangles()
 
 
 func _count_meshes(node: Node) -> int:
+	if node in _owned["A" if _use_v2 else "B"]:
+		return 0
 	var count := int(node is GeometryInstance3D)
 	for child in node.get_children():
 		count += _count_meshes(child)
@@ -940,6 +1097,7 @@ func _window(floor_idx: int, side: String, along: float, sill: float, width: flo
 
 func _build_shell() -> void:
 	# Outer walls, floor by floor.
+	_art = "A"
 	_wall(1, "1/WallS", true, -12.3, WALL, 8.0, 28.0, F2, [[15.0, 3.6, 3.6]])
 	_wall(1, "1/WallN", true, -27.7, WALL, 8.0, 28.0, F2, [[18.0, 2.4, 3.0]])
 	_wall(1, "1/WallE", false, 27.7, WALL, -27.4, -12.6, F2, [[-18.0, 2.6, 3.1]])
@@ -957,6 +1115,7 @@ func _build_shell() -> void:
 	_wall(3, "3/Tall", false, 16.2, 0.4, -14.8, -12.0, ROOF)
 	_parapet("3/Base", Vector3(8.0, F3, -12.15), Vector3(16.0, F3, -12.15))
 	_parapet("3/Base", Vector3(8.15, F3, -14.8), Vector3(8.15, F3, -12.0))
+	_art = ""
 	_solid_box(8.0, -12.3, 16.2, -12.0, F3, F3 + 1.1)
 	_solid_box(8.0, -14.8, 8.3, -12.0, F3, F3 + 1.1)
 
@@ -964,6 +1123,7 @@ func _build_shell() -> void:
 	_floor_with_hole("2/Base", "plank", STAIRS[0], F2)
 	_floor_with_hole("3/Base", "marble", STAIRS[1], F3)
 
+	_art = "A"
 	for i in range(1, 4):
 		var y := CEILING_Y[i]
 		for side in ["N", "E", "S", "W"]:
@@ -999,6 +1159,7 @@ func _build_shell() -> void:
 		_window(3, "E", z, 0.9, 1.0, 2.7)
 	for z: float in [-24.6, -20.2, -17.0]:
 		_window(3, "W", z, 0.9, 1.0, 2.7)
+	_art = ""
 
 
 func _floor_sheet(part: String, paint: String, area: Rect2, y: float, underside := true) -> void:
@@ -1157,7 +1318,7 @@ func _build_stairs() -> void:
 # Furniture and dressing
 
 func _lamp(at: Vector3, floor_idx: int, color := EMBER, energy := 1.6, reach := 8.0) -> void:
-	_lamps.append({"pos": at, "floor": floor_idx, "color": color, "energy": energy, "range": reach})
+	_lamps.append({"pos": at, "floor": floor_idx, "color": color, "energy": energy, "range": reach, "art": _art})
 
 
 func _flame(part: String, at: Vector3, size := 1.0) -> void:
@@ -1325,6 +1486,7 @@ func _bookshelf(floor_idx: int, middle: Vector2, length: float, depth: float, he
 
 func _book_row(part: String, origin: Vector3, turn: Basis, side: float, length: float, y: float, room: float,
 		depth: float) -> void:
+	part = _key(part)
 	if not _books.has(part):
 		_books[part] = [[], []]
 	var x := -length * 0.5 + 0.08
@@ -1455,13 +1617,18 @@ func _build_ground_floor() -> void:
 
 	_rug(1, Rect2(13.8, -18.0, 2.4, 5.6), CRIMSON)
 	_rug(1, Rect2(17.0, -26.8, 2.0, 6.0), INDIGO)
+	_art = "A"
 	_chandelier(1, 17.4, -16.6, F1 + 3.0, 1.15, 10)
 	_chandelier(1, 18.0, -23.8, F1 + 3.1, 0.8, 6)
+	_art = ""
 	_chandelier(1, 10.7, -22.2, F1 + 3.1, 0.6, 5)
 	_lectern(1, 14.6, -19.2, 0.0)
 	_bench(1, 21.7, -15.4, false)
+	_art = "A"
 	_bench(1, 19.0, -13.0, true)
+	_art = ""
 
+	_art = "A"
 	for x: float in [14.2, 20.3]:
 		_banner("1/Tall", Vector3(x if x > 15.0 else 13.7, F1 + 3.4, -20.0), Vector3.BACK, 0.8, 1.7, INDIGO if x < 15.0 else CRIMSON)
 	for z: float in [-13.8, -16.0]:
@@ -1470,10 +1637,12 @@ func _build_ground_floor() -> void:
 	_banner("1/WallS", Vector3(17.6, F1 + 3.7, -11.66), Vector3.BACK, 0.9, 2.1, CRIMSON)
 	_banner("1/WallE", Vector3(28.0, F1 + 3.6, -15.0), Vector3.RIGHT, 0.9, 1.9, INDIGO)
 	_banner("1/WallE", Vector3(28.0, F1 + 3.6, -21.0), Vector3.RIGHT, 0.9, 1.9, INDIGO)
+	_art = ""
 
 	_sconce(1, "1/Tall", Vector3(16.3, F1 + 2.0, -20.4), Vector3.FORWARD)
 	_sconce(1, "1/Tall", Vector3(19.8, F1 + 2.0, -20.4), Vector3.FORWARD)
 	_sconce(1, "1/Tall", Vector3(22.4, F1 + 2.0, -15.4), Vector3.RIGHT)
+	_art = "A"
 	_sconce(1, "1/WallE", Vector3(27.4, F1 + 2.0, -20.6), Vector3.LEFT)
 	_sconce(1, "1/WallN", Vector3(16.2, F1 + 2.1, -27.4), Vector3.BACK)
 	_sconce(1, "1/WallN", Vector3(19.8, F1 + 2.1, -27.4), Vector3.BACK)
@@ -1488,23 +1657,33 @@ func _build_ground_floor() -> void:
 		var x := 15.0 + (i - 3) * 0.42
 		iron.bar(Vector3(x, F1 + 2.85, -12.3), Vector3(x, F1 + 3.6, -12.3), 0.06)
 	iron.bar(Vector3(13.6, F1 + 3.05, -12.3), Vector3(16.4, F1 + 3.05, -12.3), 0.06)
+	_art = ""
 
 	_build_barracks()
 	_build_cloister()
 
 
-func _build_barracks() -> void:
+## Two beds above each other, their long side along a wall at `west`.
+func _bunk(west: float, z: float, half := 1.0) -> void:
 	var wood := _on("1/Base", "wood")
 	var plank := _on("1/Base", "plank")
 	var cloth := _on("1/Base", "cloth")
+	for y: float in [0.35, 1.25]:
+		plank.block(west + 0.04, F1 + y, z - half, west + 0.95, F1 + y + 0.1, z + half)
+		cloth.block(west + 0.1, F1 + y + 0.1, z - half + 0.08, west + 0.9, F1 + y + 0.22, z + half - 0.08, INDIGO if y < 1.0 else CRIMSON)
+		cloth.block(west + 0.15, F1 + y + 0.22, z - half + 0.12, west + 0.85, F1 + y + 0.32, z - half + 0.5, CREAM)
+	for corner: Vector2 in [Vector2(0.08, -half), Vector2(0.92, -half), Vector2(0.08, half), Vector2(0.92, half)]:
+		var post := Vector2(west, z) + corner
+		wood.block(post.x - 0.05, F1, post.y - 0.05, post.x + 0.05, F1 + 1.75, post.y + 0.05)
+	_solid_box(west, z - half - 0.05, west + 0.98, z + half + 0.05, F1, F1 + 1.7, false)
+
+
+func _build_barracks() -> void:
+	_art = "A"
 	for z: float in [-20.4, -23.0, -25.9]:
-		for y: float in [0.35, 1.25]:
-			plank.block(8.64, F1 + y, z - 1.0, 9.55, F1 + y + 0.1, z + 1.0)
-			cloth.block(8.7, F1 + y + 0.1, z - 0.92, 9.5, F1 + y + 0.22, z + 0.92, INDIGO if y < 1.0 else CRIMSON)
-			cloth.block(8.75, F1 + y + 0.22, z - 0.88, 9.45, F1 + y + 0.32, z - 0.5, CREAM)
-		for corner: Vector2 in [Vector2(8.68, -1.0), Vector2(9.52, -1.0), Vector2(8.68, 1.0), Vector2(9.52, 1.0)]:
-			wood.block(corner.x - 0.05, F1, z + corner.y - 0.05, corner.x + 0.05, F1 + 1.75, z + corner.y + 0.05)
-		_solid_box(8.6, z - 1.05, 9.58, z + 1.05, F1, F1 + 1.7, false)
+		_bunk(8.6, z)
+	_art = ""
+	var wood := _on("1/Base", "wood")
 	# Weapon rack: halberds, swords and round shields.
 	for z: float in [-22.4]:
 		wood.block(12.3, F1 + 0.3, z - 1.1, 12.6, F1 + 0.4, z + 1.1)
@@ -1521,9 +1700,13 @@ func _build_barracks() -> void:
 				_on("1/Base", "gold").box(Transform3D(Basis.IDENTITY, Vector3(12.46, F1 + 1.27, at)), Vector3(0.06, 0.05, 0.24))
 				wood.bar(Vector3(12.46, F1 + 1.28, at), Vector3(12.48, F1 + 1.5, at), 0.05)
 		_solid_box(12.28, z - 1.1, 12.6, z + 1.1, F1, F1 + 2.2, false)
+	_art = "A"
 	_armor_stand(1, 9.0, -18.1, 0.6)
+	_art = ""
 	_armor_stand(1, 12.2, -27.0, -0.4)
+	_art = "A"
 	_bench(1, 10.8, -27.1, true, 1.6)
+	_art = ""
 	# The oath, cut into a plaque by the barracks door.
 	_on("1/Base", "trim").block(10.7, F1 + 0.6, -17.72, 11.7, F1 + 1.0, -17.6)
 	var plate := _on("1/Tall", "trim")
@@ -1535,8 +1718,10 @@ func _build_barracks() -> void:
 func _build_cloister() -> void:
 	# Scroll cases and sealed crates of the public archive.
 	_bookshelf(1, Vector2(21.4, -27.15), 1.8, 0.44, 2.4, 0.0)
+	_art = "A"
 	_bookshelf(1, Vector2(14.1, -27.15), 1.9, 0.44, 2.4, 0.0)
 	_bookshelf(1, Vector2(27.15, -15.9), 1.0, 0.44, 2.4, -PI / 2.0)
+	_art = ""
 	for crate: Array in [[22.9, -13.1, 0.7], [23.6, -13.0, 0.5], [22.9, -13.9, 0.5]]:
 		var half: float = crate[2] * 0.5
 		_on("1/Base", "plank").block(crate[0] - half, F1, crate[1] - half, crate[0] + half, F1 + crate[2], crate[1] + half)
@@ -1562,14 +1747,18 @@ func _build_library() -> void:
 		_bookshelf(2, Vector2(11.1, z), 4.4, 0.7, 3.8, 0.0, true)
 	for z: float in [-19.4, -21.8]:
 		_bookshelf(2, Vector2(21.1, z), 2.2, 0.7, 3.8, 0.0, true)
+	_art = "A"
 	_bookshelf(2, Vector2(12.6, -27.14), 6.6, 0.44, 3.8, 0.0)
 	_bookshelf(2, Vector2(20.9, -27.14), 2.0, 0.44, 3.8, 0.0)
 	_bookshelf(2, Vector2(17.0, -12.84), 2.6, 0.44, 3.8, PI)
 	_bookshelf(2, Vector2(21.2, -12.84), 2.6, 0.44, 3.8, PI)
 	_ladder(2, Vector2(12.4, -26.2), Vector2(0.0, -1.0))
+	_art = ""
 	_ladder(2, Vector2(10.6, -20.45), Vector2(0.0, 1.0))
 	_ladder(2, Vector2(20.6, -20.65), Vector2(0.0, 1.0))
+	_art = "A"
 	_ladder(2, Vector2(21.4, -13.75), Vector2(0.0, 1.0))
+	_art = ""
 
 	_desk(2, 15.8, -19.4, 0.0)
 	_desk(2, 15.8, -22.6, 0.0)
@@ -1582,8 +1771,10 @@ func _build_library() -> void:
 	_rug(2, Rect2(16.9, -26.6, 2.2, 12.6), INDIGO)
 	_rug(2, Rect2(19.4, -17.9, 3.0, 2.4), CRIMSON)
 	_rug(2, Rect2(24.2, -21.4, 2.6, 3.2), CRIMSON)
+	_art = "A"
 	_chandelier(2, 18.0, -17.4, F2 + 2.9, 1.0, 8)
 	_chandelier(2, 18.0, -23.4, F2 + 2.9, 1.0, 8)
+	_art = ""
 	_chandelier(2, 25.4, -19.4, F2 + 3.0, 0.6, 5)
 	for z: float in [-26.0, -23.4, -20.4, -17.4, -14.6]:
 		_on("2/Ceiling", "wood").block(8.6, top - 0.3, z - 0.15, 27.4, top, z + 0.15)
@@ -1597,17 +1788,25 @@ func _build_library() -> void:
 		for i in 5:
 			rail.block(side - 0.04, F2, -14.55 + 0.29 * i, side + 0.04, F2 + 0.9, -14.47 + 0.29 * i)
 		_solid_box(side - 0.08, -14.62, side + 0.08, -13.1, F2, F2 + 1.0, false)
+	_art = "A"
 	_banner("2/WallN", Vector3(16.3, F2 + 3.3, -27.4), Vector3.BACK, 0.6, 1.5, CRIMSON)
 	_banner("2/WallN", Vector3(19.7, F2 + 3.3, -27.4), Vector3.BACK, 0.6, 1.5, CRIMSON)
+	_art = ""
 
 	# Treasure alcove.
 	_rug(2, Rect2(25.5, -15.9, 1.7, 2.2), CRIMSON)
-	for spot: Vector2 in [Vector2(26.9, -16.3), Vector2(26.9, -13.1)]:
-		_solid_round(spot.x, spot.y, 0.26, F2, F2 + 1.0, false)
-		_on("2/Base", "trim").lathe(Transform3D(Basis.IDENTITY, Vector3(spot.x, F2, spot.y)),
-				[Vector2(0.26, 0.0), Vector2(0.2, 0.12), Vector2(0.2, 0.8), Vector2(0.26, 0.9), Vector2(0.0, 0.9)], 8)
-		_on("2/Base", "glow").ball(Vector3(spot.x, F2 + 1.08, spot.y), 0.15, Color("a86bff"), 10)
+	_pedestal(26.9, -16.3)
+	_art = "A"
+	_pedestal(26.9, -13.1)
+	_art = ""
 	_lamp(Vector3(26.0, F2 + 1.9, -14.8), 2, Color(0.72, 0.5, 1.0), 1.7, 6.0)
+
+
+func _pedestal(x: float, z: float) -> void:
+	_solid_round(x, z, 0.26, F2, F2 + 1.0, false)
+	_on("2/Base", "trim").lathe(Transform3D(Basis.IDENTITY, Vector3(x, F2, z)),
+			[Vector2(0.26, 0.0), Vector2(0.2, 0.12), Vector2(0.2, 0.8), Vector2(0.26, 0.9), Vector2(0.0, 0.9)], 8)
+	_on("2/Base", "glow").ball(Vector3(x, F2 + 1.08, z), 0.15, Color("a86bff"), 10)
 
 
 # Third floor
@@ -1627,7 +1826,10 @@ func _build_sanctum() -> void:
 	_build_vault()
 
 	for pair: Array in [[lore_spot("lore_warning"), 0], [lore_spot("lore_vault"), 1]]:
+		_art = "A"
 		_build_oracle(pair[0], pair[1])
+		_art = ""
+		_solid_round(pair[0].x, pair[0].y, 0.34, F3, F3 + 1.8, false)
 
 	# Crystal reliquaries on either side of the orb.
 	for spot: Array in [[Vector2(20.7, -21.6), Color("a45cff")], [Vector2(15.5, -18.1), Color("3f7dff")]]:
@@ -1646,12 +1848,14 @@ func _build_sanctum() -> void:
 	_brazier(3, 15.6, -26.9)
 	_brazier(3, 15.4, -13.0)
 	_rug(3, Rect2(17.0, -18.2, 2.0, 4.8), INDIGO)
+	_art = "A"
 	_bench(3, 19.4, -13.1, true)
 	_bench(3, 26.9, -14.6, false)
 	for x: float in [16.4, 19.7]:
 		_banner("3/WallN", Vector3(x, F3 + 3.6, -27.4), Vector3.BACK, 0.8, 2.1, INDIGO)
 	_banner("3/Tall", Vector3(9.8, F3 + 3.4, -15.2), Vector3.FORWARD, 0.8, 1.9, CRIMSON)
 	_banner("3/Tall", Vector3(14.6, F3 + 3.4, -15.2), Vector3.FORWARD, 0.8, 1.9, CRIMSON)
+	_art = ""
 
 	# A brass telescope on the overlook.
 	var gold := _on("3/Base", "gold")
@@ -1672,6 +1876,7 @@ func lore_spot(id: String) -> Vector2:
 
 func _build_dais() -> void:
 	var foot := Transform3D(Basis.IDENTITY, DAIS)
+	_art = "A"
 	_on("3/Base", "trim").lathe(foot, [Vector2(2.1, 0.0), Vector2(2.1, 0.03), Vector2(1.5, 0.035)], 28)
 	_on("3/Base", "gold").lathe(foot, [Vector2(1.62, 0.036), Vector2(1.56, 0.05), Vector2(1.5, 0.036)], 28)
 	_on("3/Base", "marble").lathe(foot, [Vector2(1.5, 0.0), Vector2(1.46, 0.2), Vector2(1.15, 0.22), Vector2(1.12, 0.42), Vector2(0.0, 0.42)], 28)
@@ -1679,9 +1884,11 @@ func _build_dais() -> void:
 			Vector2(0.5, 1.22), Vector2(0.5, 1.3), Vector2(0.0, 1.3)], 12)
 	for i in 8:
 		_candle("3/Base", DAIS + _ray(TAU * (i + 0.5) / 8.0) * 1.3 + Vector3.UP * 0.2, 0.18)
+	_art = ""
 	_solid_round(DAIS.x, DAIS.z, 1.5, F3, F3 + 1.3, false)
 	_solid_round(DAIS.x, DAIS.z, 0.5, F3 + 0.4, F3 + 2.2)
 
+	_art = "A"
 	var floor_node: Node3D = _parts.Floor3
 	_orb = _new_part("Orb", floor_node, DAIS + Vector3.UP * 1.85)
 	_on("Orb", "flame").ball(Vector3.ZERO, 0.42, Color("ffc659"), 20)
@@ -1695,12 +1902,13 @@ func _build_dais() -> void:
 		for j in 6:
 			_on(ring, "gold").box(Transform3D(Basis(Vector3.UP, -TAU * j / 6.0), _ray(TAU * j / 6.0) * radius), Vector3(0.1, 0.1, 0.03))
 		_on(ring, "glow").ball(_ray(1.1 * i) * radius, 0.07, CYAN, 8)
+	_lamp(DAIS + Vector3.UP * 2.6, 3, Color(1.0, 0.8, 0.42), 2.4, 10.0)
+	_art = ""
 	_new_part("Shaft", _parts["3/Ceiling"], DAIS)
 	_on("Shaft", "shaft").lathe(Transform3D.IDENTITY, [Vector2(1.45, 0.45), Vector2(0.85, ROOF - SLAB - F3)], 20)
 	_on("Shaft", "shaft").lathe(Transform3D.IDENTITY, [Vector2(0.9, 0.45), Vector2(0.5, ROOF - SLAB - F3)], 16)
 	_on("3/Ceiling", "glow").lathe(foot, [Vector2(0.0, ROOF - SLAB - F3 - 0.04), Vector2(0.86, ROOF - SLAB - F3 - 0.03)], 20, CYAN)
 	_on("3/Ceiling", "gold").hoop(Transform3D(Basis.IDENTITY, DAIS + Vector3.UP * (ROOF - SLAB - F3 - 0.05)), 0.94, 0.08, 20)
-	_lamp(DAIS + Vector3.UP * 2.6, 3, Color(1.0, 0.8, 0.42), 2.4, 10.0)
 
 
 func _build_vault() -> void:
@@ -1732,7 +1940,9 @@ func _build_vault() -> void:
 		glow.box(Transform3D(Basis(Vector3.UP, 0.8 * (i % 3)), Vector3(x, F3 + 0.02, -22.25)), Vector3(0.14, 0.012, 0.035), Color("ff6d5c"))
 		glow.box(Transform3D(Basis(Vector3.UP, 1.1 + 0.6 * (i % 2)), Vector3(x, F3 + 0.02, -22.25)), Vector3(0.1, 0.012, 0.03), Color("ff6d5c"))
 	_rug(3, Rect2(9.4, -26.8, 5.0, 1.6), CRIMSON)
+	_art = "A"
 	_bookshelf(3, Vector2(8.86, -23.6), 2.2, 0.44, 3.2, PI / 2.0)
+	_art = ""
 	_lamp(Vector3(12.0, F3 + 2.4, -25.4), 3, Color(1.0, 0.56, 0.4), 1.6, 7.0)
 
 
@@ -1775,12 +1985,12 @@ func _build_oracle(at: Vector2, which: int) -> void:
 	_new_part(orb, node, Vector3(0.0, 1.12, 0.52)).name = "Orb"
 	_on(orb, "glow").ball(Vector3.ZERO, 0.085, [CYAN, Color("c79bff")][which], 12)
 	_on(orb, "gold").hoop(Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3.ZERO), 0.13, 0.008, 16)
-	_solid_round(at.x, at.y, 0.34, F3, F3 + 1.8, false)
 
 
 # Roof and ramp
 
 func _build_roof() -> void:
+	_art = "A"
 	for area: Rect2 in [Rect2(16.2, -28.0, 11.8, 16.0), Rect2(8.0, -28.0, 8.2, 13.2)]:
 		_floor_sheet("Roof", "slate", area, ROOF + SLAB)
 	var y := ROOF + SLAB
@@ -1829,6 +2039,7 @@ func _build_roof() -> void:
 		_turret("Roof", spot, 16.0, true)
 	_turret("3/Base", Vector2(8.0, -12.0), F3 + 1.2, false)
 	_solid_round(8.0, -12.0, 0.85, F3, F3 + 1.6)
+	_art = ""
 
 
 func _turret(part: String, at: Vector2, top: float, roofed: bool) -> void:
@@ -1889,6 +2100,191 @@ func _slope(batch: Batch, x0: float, x1: float, lift: float, thick: float) -> vo
 	batch.quad(b + right + drop, b + left + drop, b + left, b + right)
 
 
+# Version B: the bastion in the mountain
+
+## Reads every model once. All of them or none: half a castle would be worse than version A.
+func _load_models() -> bool:
+	for title in MODELS:
+		var model := Models.load_scene(MODEL_FILE % title)
+		if not model:
+			_drop_models()
+			return false
+		_models[title] = model
+	return true
+
+
+func _drop_models() -> void:
+	for title: String in _models:
+		(_models[title] as Node3D).free()
+	_models.clear()
+
+
+## Stands a copy of a model in the castle. Copies share their meshes.
+func _place(model: String, title: String, parent: Node3D, at: Vector3, yaw := 0.0, size := 1.0) -> Node3D:
+	var node := (_models[model] as Node3D).duplicate() as Node3D
+	node.name = title
+	node.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), at)
+	parent.add_child(node)
+	_own(node)
+	for piece: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for i in piece.mesh.get_surface_count():
+			_triangles[_art] += (piece.mesh as ArrayMesh).surface_get_array_index_len(i) / 3
+	return node
+
+
+func _build_v2() -> void:
+	_art = "B"
+	_build_mountain()
+	_build_hall_v2()
+	_build_library_v2()
+	_build_sanctum_v2()
+	_art = ""
+	_drop_models()
+
+
+## The shell and the crags inside it, with the solids that belong to them. The models bring
+## no collision of their own.
+func _build_mountain() -> void:
+	var mountain := _new_part("Mountain", self)
+	var shell := _place("castle_mountain_envelope", "Envelope", mountain, MOUNTAIN)
+	var crags := _place("castle_rock_interior", "RockInterior", mountain, MOUNTAIN)
+	for scene: Node3D in [shell, crags]:
+		for piece in scene.get_children():
+			_parts[String(piece.name)] = piece
+	_parts.CliffTurret = _place("castle_cliff_turret", "CliffTurret", mountain, CLIFF_TURRET)
+	_parts.BalconyOverhang = _place("castle_balcony_overhang", "BalconyOverhang", mountain, OVERHANG)
+	_new_part("Kerb", mountain)
+
+	_mountain_wall(1, true, -12.3, WALL, 8.0, 28.0, [15.0])
+	_mountain_wall(1, true, -27.7, WALL, 8.0, 28.0, [18.0])
+	_mountain_wall(1, false, 27.7, WALL, -27.4, -12.6, [-18.0])
+	_mountain_wall(1, false, 8.3, WALL, -27.4, -12.6)
+	_mountain_wall(2, true, -12.3, WALL, 8.0, 28.0)
+	_mountain_wall(2, true, -27.7, WALL, 8.0, 28.0, [18.0])
+	_mountain_wall(2, false, 27.7, WALL, -27.4, -12.6)
+	_mountain_wall(2, false, 8.3, WALL, -27.4, -12.6)
+	_mountain_wall(3, true, -12.3, WALL, 16.4, 28.0)
+	_mountain_wall(3, true, -27.7, WALL, 8.0, 28.0)
+	_mountain_wall(3, false, 27.7, WALL, -27.4, -12.6)
+	_mountain_wall(3, false, 8.3, WALL, -27.4, -14.8)
+	_mountain_wall(3, true, -14.95, 0.6, 8.6, 16.4, [12.2])
+	_mountain_wall(3, false, 16.2, 0.4, -14.8, -12.0)
+	_parapet("Kerb", Vector3(8.0, F3, -12.15), Vector3(16.0, F3, -12.15))
+	_parapet("Kerb", Vector3(8.15, F3, -14.8), Vector3(8.15, F3, -12.0))
+
+	for crag: Array in CRAGS:
+		for floor_idx: int in crag[0]:
+			var base := FLOOR_Y[floor_idx]
+			_solid_box(crag[1], crag[2], crag[3], crag[4], base, base + 2.4)
+	for cliff in CLIFFS:
+		_solid_box(cliff.position.x, cliff.position.y, cliff.end.x, cliff.end.y, 0.0, F2, false)
+	_solid_round(CLIFF_TURRET.x, CLIFF_TURRET.z, 2.3, 0.0, F2, false)
+
+
+## The solids of an outer wall whose stone is part of the mountain, with a gate at each of
+## `gates`. The sanctum's walls leave a kerb for when their storey is cut away.
+func _mountain_wall(floor_idx: int, along_x: bool, at: float, thick: float, from: float, to: float, gates: Array = []) -> void:
+	var base := FLOOR_Y[floor_idx]
+	var top := CEILING_Y[floor_idx]
+	var side := thick * 0.5
+	var start := from
+	for gate: float in gates + [INF]:
+		var end := minf(gate - PORTAL.x * 0.5, to)
+		var a := _lay(along_x, start, at - side)
+		var b := _lay(along_x, end, at + side)
+		_solid_box(a.x, a.y, b.x, b.y, base, top)
+		if floor_idx == 3:
+			_on("Kerb", "stone").block(a.x, base, a.y, b.x, base + STUB - 0.1, b.y)
+			_on("Kerb", "trim").block(a.x, base + STUB - 0.1, a.y, b.x, base + STUB, b.y)
+		if gate == INF:
+			break
+		start = gate + PORTAL.x * 0.5
+		a = _lay(along_x, end, at - side)
+		b = _lay(along_x, start, at + side)
+		_solid_box(a.x, a.y, b.x, b.y, base + PORTAL.y, top)
+
+
+## Carries an inner wall on to the mountain's face, which stands a little further out.
+func _fill(floor_idx: int, x0: float, z0: float, x1: float, z1: float, paint := "stone") -> void:
+	var base := FLOOR_Y[floor_idx]
+	_on("%d/Base" % floor_idx, paint).block(x0, base, z0, x1, base + STUB, z1)
+	_on("%d/Tall" % floor_idx, paint).block(x0, base + STUB, z0, x1, CEILING_Y[floor_idx] - SLAB, z1)
+
+
+## A crown hangs from the ceiling and lights the room from below its candles.
+func _crown(floor_idx: int, title: String, x: float, z: float, y: float, size: float, glow: float) -> void:
+	_place("castle_chandelier", title, _parts["%d/Ceiling" % floor_idx], Vector3(x, y, z), 0.0, size)
+	_lamp(Vector3(x, glow, z), floor_idx, EMBER, 2.2, 10.0)
+
+
+## `out` points into the room, as for the plain banners.
+func _tapestry(part: String, title: String, rod: Vector3, out: Vector3) -> void:
+	_place("castle_banner", title, _parts[part], rod, atan2(out.x, out.z))
+
+
+func _tall_case(part: String, title: String, x: float, z: float, yaw: float) -> void:
+	var foot := Vector3(x, F2, z)
+	_place("castle_bookshelf", title, _parts[part], foot, yaw)
+	_solid_turned(foot, Vector3(2.4, 3.75, 0.62), yaw)
+
+
+func _build_hall_v2() -> void:
+	_fill(1, 22.0, -12.6, 22.4, -12.3)
+	_fill(1, 12.6, -27.7, 13.0, -27.4)
+	_fill(1, 8.3, -17.6, 8.6, -17.4)
+	_crown(1, "HallCrown", 17.4, -16.6, F2 - SLAB, 0.9, F1 + 2.7)
+	_crown(1, "GalleryCrown", 18.0, -23.8, F2 - SLAB, 0.75, F1 + 2.8)
+	_tapestry("1/Tall", "HallBanner1", Vector3(13.7, F1 + 3.7, -19.94), Vector3.BACK)
+	_tapestry("1/Tall", "HallBanner2", Vector3(21.4, F1 + 3.7, -19.94), Vector3.BACK)
+	_tapestry("1/Tall", "HallBanner3", Vector3(21.94, F1 + 3.7, -15.5), Vector3.LEFT)
+	_tapestry("1/Tall", "HallBanner4", Vector3(21.94, F1 + 3.7, -13.45), Vector3.LEFT)
+	_sconce(1, "1/WallE", Vector3(27.7, F1 + 2.0, -21.2), Vector3.LEFT)
+	_sconce(1, "1/WallN", Vector3(15.75, F1 + 2.1, -27.7), Vector3.BACK)
+	_sconce(1, "1/WallN", Vector3(20.25, F1 + 2.1, -27.7), Vector3.BACK)
+	# The gates carry their own lanterns.
+	for at: Vector3 in [Vector3(15.0, F1 + 2.9, -11.4), Vector3(28.6, F1 + 2.7, -18.0), Vector3(18.0, F1 + 2.7, -28.6)]:
+		_lamp(at, 0, EMBER, 1.4, 7.0)
+	# The barracks fit between the crags.
+	_bunk(8.91, -24.65)
+	_bunk(8.91, -20.2, 0.85)
+	_armor_stand(1, 9.75, -18.0, 0.3)
+	_bench(1, 11.3, -26.9, true, 1.0)
+	_bench(1, 18.6, -13.0, true)
+
+
+func _build_library_v2() -> void:
+	_fill(2, 23.0, -12.6, 23.4, -12.3, "wood")
+	_fill(2, 27.4, -17.2, 27.7, -16.8)
+	_crown(2, "LibraryCrown1", 18.0, -17.4, F3 - SLAB - 0.3, 0.8, F2 + 2.6)
+	_crown(2, "LibraryCrown2", 18.0, -23.4, F3 - SLAB - 0.3, 0.8, F2 + 2.6)
+	_tall_case("2/WallN", "TallCase1", 12.2, -26.8, 0.0)
+	_tall_case("2/WallN", "TallCase2", 21.3, -27.35, 0.0)
+	_tall_case("2/WallS", "TallCase3", 17.95, -12.6, PI)
+	_pedestal(26.3, -13.3)
+
+
+func _build_sanctum_v2() -> void:
+	var floor_node: Node3D = _parts.Floor3
+	var orb := _place("castle_scrying_orb", "ScryingOrb", floor_node, DAIS)
+	for i in 3:
+		_astrolabe.append(orb.get_node("AstrolabeRing%d" % (i + 1)))
+	_solid_round(DAIS.x, DAIS.z, 0.5, F3 + 2.2, F3 + 2.9)
+	_lamp(DAIS + Vector3.UP * 3.5, 3, Color(1.0, 0.8, 0.42), 2.4, 10.0)
+	for id: String in ["lore_warning", "lore_vault"]:
+		var at := lore_spot(id)
+		var scholar := _place("oracle_scholar", "Scholar%d" % (_scholars.size() + 1), floor_node, Vector3(at.x, F3 + 0.01, at.y))
+		var glow := scholar.get_node("OrbGlow") as Node3D
+		glow.set_meta("rest", glow.position)
+		_scholars.append(scholar)
+	_tapestry("3/Tall", "SanctumBanner1", Vector3(9.6, F3 + 4.0, -15.37), Vector3.FORWARD)
+	_tapestry("3/Tall", "SanctumBanner2", Vector3(14.9, F3 + 4.0, -15.37), Vector3.FORWARD)
+	_tapestry("3/WallN", "SanctumBanner3", Vector3(16.4, F3 + 4.0, -27.64), Vector3.BACK)
+	_tapestry("3/WallN", "SanctumBanner4", Vector3(19.7, F3 + 4.0, -27.64), Vector3.BACK)
+	_bookshelf(3, Vector2(9.12, -24.65), 2.0, 0.44, 3.2, PI / 2.0)
+	_bench(3, 18.5, -13.1, true)
+	_bench(3, 27.0, -17.0, false, 1.4)
+
+
 # What the reveal shows
 
 func _build_traces() -> void:
@@ -1933,18 +2329,18 @@ func _build_markers() -> void:
 # Bodies for the camera's own collision
 
 func _build_bodies() -> void:
-	var bodies: Array[StaticBody3D] = []
-	for i in 4:
-		var body := StaticBody3D.new()
-		body.name = "Solid%d" % i if i > 0 else "SolidOutside"
-		body.collision_layer = SOLID_LAYER
-		body.collision_mask = 0
-		add_child(body)
-		bodies.append(body)
+	var bodies: Array[StaticBody3D] = [_new_body("SolidOutside")]
+	for i in range(1, 4):
+		bodies.append(_new_body("Solid%d" % i))
+	for art: String in _bodies:
+		for i in range(1, 4):
+			_bodies[art].append(_new_body("Solid%d%s" % [i, art]))
 	for solid in _solids:
 		if not solid.opaque:
 			continue
-		var body := bodies[clampi(1 + int(solid.low >= F2 - 0.1) + int(solid.low >= F3 - 0.1), 1, 3)]
+		var level := clampi(1 + int(solid.low >= F2 - 0.1) + int(solid.low >= F3 - 0.1), 1, 3)
+		var body: StaticBody3D = bodies[level] if solid.art.is_empty() else _bodies[solid.art][level - 1]
+		_art = solid.art
 		var middle := Vector3(solid.at.x, (solid.low + solid.high) * 0.5, solid.at.y)
 		var tall := solid.high - solid.low
 		match solid.shape:
@@ -1962,6 +2358,7 @@ func _build_bodies() -> void:
 					var a := solid.door + LANDING + sweep * (i + 0.5) / pieces
 					_collide_box(body, Transform3D(Basis(Vector3.UP, -a), middle + _ray(a) * (solid.inner + 0.1)),
 							Vector3(solid.radius - solid.inner, tall, sweep / pieces * solid.radius + 0.04))
+	_art = ""
 	for i in 2:
 		var stair := STAIRS[i]
 		var y := FLOOR_Y[i + 2]
@@ -1980,6 +2377,15 @@ func _build_bodies() -> void:
 			Vector3(RAMP_HALF * 2.0, RAMP_DECK, Vector2(fall, run).length()))
 
 
+func _new_body(title: String) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = title
+	body.collision_layer = SOLID_LAYER
+	body.collision_mask = 0
+	add_child(body)
+	return body
+
+
 func _collide_slab(body: StaticBody3D, area: Rect2, top: float) -> void:
 	var middle := area.get_center()
 	_collide_box(body, Transform3D(Basis.IDENTITY, Vector3(middle.x, top - SLAB * 0.5, middle.y)), Vector3(area.size.x, SLAB, area.size.y))
@@ -1996,7 +2402,7 @@ func _collide(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> void:
 	node.shape = shape
 	node.transform = xf
 	body.add_child(node)
-	_colliders += 1
+	_colliders[_art] += 1
 
 
 # A few real lights, lent to whichever lamps are nearest
@@ -2042,6 +2448,8 @@ func _share_lights(player_pos: Vector3) -> void:
 	var floor_idx := current_floor_for(player_pos)
 	var near: Array[Vector2] = []
 	for i in _lamps.size():
+		if not _lamps[i].art in ["", _version()]:
+			continue
 		var off := player_pos.distance_to(_lamps[i].pos)
 		if _lamps[i].floor == floor_idx and off < LIGHT_FAR:
 			near.append(Vector2(off, i))

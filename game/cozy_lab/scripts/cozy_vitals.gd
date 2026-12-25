@@ -1,19 +1,36 @@
 extends Node3D
-## What the wizard has to spend: health, stamina and mana, the two spells and the Arcane
-## Aegis. Owns the ring of runes that turns around the wizard while the Aegis holds.
+## What the wizard has to spend: health, stamina and mana, the spells and the Arcane Aegis,
+## and what the staff's focus and a potion make of them. Owns the ring of runes that turns
+## around the wizard while the Aegis holds.
 ##
 ## Keep this node at the origin and call step() once per tick. Nothing here reads input or
-## knows the world: whoever swings calls take_damage(), whoever casts calls try_cast_spell().
+## knows the world: whoever swings calls take_damage(), whoever casts calls try_cast_spell()
+## for the readied spell or try_cast_named_spell(). What a cast then does is not decided here.
 
 const SPELLS: Array[Dictionary] = [
 	{"id": "arcane_bolt", "name": "Arcane Bolt", "cost": 12.0, "cooldown": 0.35, "damage": 1, "speed": 8.5,
 		"color": Color("#24C8FF")},
 	{"id": "aether_surge", "name": "Aether Surge", "cost": 24.0, "cooldown": 0.65, "damage": 2, "speed": 12.5,
 		"color": Color("#EE8BFF")},
+	# These three fly nowhere: CozySpells works them.
+	{"id": "phase_blink", "name": "Phase Blink", "cost": 16.0, "cooldown": 3.0, "damage": 0, "speed": 0.0,
+		"color": Color("#8E9BFF")},
+	{"id": "aether_snare", "name": "Aether Snare", "cost": 18.0, "cooldown": 4.0, "damage": 0, "speed": 0.0,
+		"color": Color("#2FF0C0")},
+	{"id": "starlight_nova", "name": "Starlight Nova", "cost": 28.0, "cooldown": 5.0, "damage": 1, "speed": 0.0,
+		"color": Color("#FFC86A")},
 ]
+## The ids of SPELLS, in the same order.
+const ALL_OFFENSIVE_SPELLS: Array[String] = ["arcane_bolt", "aether_surge", "phase_blink", "aether_snare", "starlight_nova"]
+const STARTER_SPELLS: Array[String] = ["arcane_bolt", "aether_surge", "arcane_aegis"]
 const SHIELD_COST := 20.0
 const SHIELD_DURATION := 3.0
 const SHIELD_COOLDOWN := 5.5        ## counted from the cast
+
+## By staff focus: none, Aetherite Prism, Voidglass Conduit, Astral Heart Core.
+const FOCUS_MANA: Array[float] = [100.0, 115.0, 130.0, 150.0]
+const FOCUS_COST: Array[float] = [1.0, 1.0, 0.88, 0.82]
+const FOCUS_SIPHON: Array[float] = [1.0, 1.15, 1.15, 1.25]
 
 const HIT_GRACE := 0.6              ## nothing hurts again this soon after a hit
 const SPRINT_DRAIN := 24.0          ## per second, like the two below
@@ -27,6 +44,8 @@ const LOW_MANA_FLASH := 0.45
 
 const AEGIS_CYAN := Color("#24C8FF")
 const AEGIS_GOLD := Color("#FFD850")
+const AEGIS := {"id": "arcane_aegis", "name": "Arcane Aegis", "cost": SHIELD_COST, "cooldown": SHIELD_COOLDOWN,
+	"damage": 0, "speed": 0.0, "color": AEGIS_CYAN}
 const AEGIS_ALPHA := 0.62
 const AEGIS_FADE := 0.25
 const AEGIS_PULSE := 0.35           ## how long a blocked hit lights it up
@@ -71,8 +90,15 @@ var passive_mana_regen := 0.35      ## per second, and only when calm: crystals 
 var exhausted := false
 var exhaustion_timer := 0.0
 var sprinting := false
-var active_spell := 0
-var spell_cooldown := 0.0
+var staff_focus_tier := 0
+var spell_cost_mult := 1.0
+var siphon_speed_mult := 1.0        ## for whoever steps the crystals
+var unlocked_spells: Array[String] = STARTER_SPELLS.duplicate()
+var active_spell := 0               ## in SPELLS
+var spell_cooldown := 0.0           ## the bolt and the surge share this one
+var spell_cooldowns := {"phase_blink": 0.0, "aether_snare": 0.0, "starlight_nova": 0.0}
+var stamina_buff := 0.0             ## seconds left of a sprint that costs less
+var stamina_drain_mult := 1.0       ## while it lasts
 var shield_timer := 0.0
 var shield_cooldown := 0.0
 var invulnerable := 0.0
@@ -85,6 +111,7 @@ var _regen_wait := 0.0
 var _calm := 0.0
 var _clock := 0.0
 var _pulse := 0.0
+var _aegis_age := 0.0
 var _bands: Array[MeshInstance3D] = []
 
 
@@ -102,15 +129,20 @@ func _init() -> void:
 		aegis.add_child(band)
 
 
-## Everything back to full, as at the start of a run.
+## Everything back to full, as at the start of a run. The staff's focus and the spells learnt
+## are kept; what a potion or a charm gave is not.
 func reset() -> void:
 	health = max_health
 	stamina = max_stamina
 	mana = max_mana
 	exhausted = false
 	sprinting = false
+	stamina_drain_mult = 1.0
+	for id: String in spell_cooldowns:
+		spell_cooldowns[id] = 0.0
 	for timer: StringName in [&"exhaustion_timer", &"spell_cooldown", &"shield_timer", &"shield_cooldown",
-			&"invulnerable", &"low_mana_flash", &"hurt_flash", &"_regen_wait", &"_calm", &"_pulse"]:
+			&"invulnerable", &"low_mana_flash", &"hurt_flash", &"stamina_buff", &"_regen_wait", &"_calm",
+			&"_pulse", &"_aegis_age"]:
 		set(timer, 0.0)
 	aegis.visible = false
 
@@ -119,6 +151,8 @@ func reset() -> void:
 ## may sprint this tick, and when exhaustion begins or ends.
 func step(dt: float, player_pos: Vector3, moving: bool, wants_sprint: bool, siphoning: bool) -> Dictionary:
 	spell_cooldown = maxf(0.0, spell_cooldown - dt)
+	for id: String in spell_cooldowns:
+		spell_cooldowns[id] = maxf(0.0, spell_cooldowns[id] - dt)
 	shield_cooldown = maxf(0.0, shield_cooldown - dt)
 	invulnerable = maxf(0.0, invulnerable - dt)
 	low_mana_flash = maxf(0.0, low_mana_flash - dt)
@@ -180,10 +214,20 @@ func restore_stamina(amount: float) -> float:
 	return stamina - before
 
 
+## Sprinting costs only `drain_mult` of what it did, for so many seconds. A second one on top
+## of the first keeps the longer time and the lower cost of the two.
+func apply_stamina_buff(seconds: float, drain_mult := 0.5) -> void:
+	if seconds <= 0.0 or is_defeated():
+		return
+	drain_mult = clampf(drain_mult, 0.0, 1.0)
+	stamina_drain_mult = minf(stamina_drain_mult, drain_mult) if stamina_buff > 0.0 else drain_mult
+	stamina_buff = maxf(stamina_buff, seconds)
+
+
 func _step_stamina(dt: float, moving: bool) -> void:
 	exhaustion_timer = maxf(0.0, exhaustion_timer - dt)
 	if sprinting:
-		stamina = maxf(0.0, stamina - SPRINT_DRAIN * dt)
+		stamina = maxf(0.0, stamina - SPRINT_DRAIN * stamina_drain_mult * dt)
 		_regen_wait = REGEN_DELAY
 		if stamina <= 0.0:
 			exhausted = true
@@ -194,35 +238,103 @@ func _step_stamina(dt: float, moving: bool) -> void:
 		stamina = minf(max_stamina, stamina + (WALK_REGEN if moving else REST_REGEN) * dt)
 	if exhausted and exhaustion_timer <= 0.0 and stamina >= EXHAUSTION_FLOOR:
 		exhausted = false
+	stamina_buff = maxf(0.0, stamina_buff - dt)
+	if stamina_buff <= 0.0:
+		stamina_drain_mult = 1.0
 
 
-# Mana
+# Mana and spells
+
+## Sets the crystal in the staff, from 0 for none to 3. A full pool stays full.
+func set_staff_focus_tier(tier: int) -> void:
+	var was_full := mana >= max_mana
+	staff_focus_tier = clampi(tier, 0, FOCUS_MANA.size() - 1)
+	max_mana = FOCUS_MANA[staff_focus_tier]
+	spell_cost_mult = FOCUS_COST[staff_focus_tier]
+	siphon_speed_mult = FOCUS_SIPHON[staff_focus_tier]
+	mana = max_mana if was_full else minf(mana, max_mana)
+
+
+## The spells the wizard knows. Those of the starter kit are never forgotten, and ids that
+## are no spell are passed over.
+func set_unlocked_spells(list: Array) -> void:
+	var known: Array[String] = []
+	for id: String in ALL_OFFENSIVE_SPELLS + [AEGIS.id]:
+		if id in STARTER_SPELLS or id in list:
+			known.append(id)
+	unlocked_spells = known
+	if not is_spell_unlocked(ALL_OFFENSIVE_SPELLS[active_spell]):
+		active_spell = 0
+
+
+func is_spell_unlocked(id: String) -> bool:
+	return id in unlocked_spells
+
+
+## A spell as it is cast with this staff, `cost` included, or {} if there is none by that id.
+func get_spell(id: String) -> Dictionary:
+	var spell: Dictionary = AEGIS
+	if id != AEGIS.id:
+		var i := ALL_OFFENSIVE_SPELLS.find(id)
+		if i < 0:
+			return {}
+		spell = SPELLS[i]
+	if spell_cost_mult != 1.0:
+		spell = spell.duplicate()
+		spell.cost *= spell_cost_mult
+	return spell
+
+
+func get_spell_cost(id: String) -> float:
+	return get_spell(id).get("cost", 0.0)
+
+
+## Seconds until it can be cast again.
+func get_spell_cooldown(id: String) -> float:
+	return shield_cooldown if id == AEGIS.id else spell_cooldowns.get(id, spell_cooldown)
+
 
 func get_active_spell() -> Dictionary:
-	return SPELLS[active_spell]
+	return get_spell(ALL_OFFENSIVE_SPELLS[active_spell])
 
 
-## Readies the next spell, or the one before with -1, and returns it.
+## Readies the next spell the wizard knows, or the one before with -1, and returns it.
 func cycle_spell(dir := 1) -> Dictionary:
-	active_spell = posmod(active_spell + dir, SPELLS.size())
+	for i in absi(dir):
+		active_spell = posmod(active_spell + signi(dir), SPELLS.size())
+		while not is_spell_unlocked(ALL_OFFENSIVE_SPELLS[active_spell]):
+			active_spell = posmod(active_spell + signi(dir), SPELLS.size())
 	return get_active_spell()
 
 
 ## Pays for the active spell. `reason` is empty when it is cast, otherwise "cooldown",
 ## "insufficient_mana" or "defeated".
 func try_cast_spell() -> Dictionary:
-	var spell := get_active_spell()
-	var reason := _pay(spell.cost, spell_cooldown)
+	return try_cast_named_spell(ALL_OFFENSIVE_SPELLS[active_spell])
+
+
+## Pays for any spell, readied or not, the Aegis too. The same reasons as try_cast_spell(),
+## or "locked" for one the wizard does not know.
+func try_cast_named_spell(id: String) -> Dictionary:
+	var spell := get_spell(id)
+	if not is_spell_unlocked(id):
+		return {"ok": false, "spell": spell, "reason": "locked"}
+	if id == AEGIS.id:
+		return {"spell": spell}.merged(try_cast_shield())
+	var reason := _pay(spell.cost, get_spell_cooldown(id))
 	if reason == "":
-		spell_cooldown = spell.cooldown
+		if spell_cooldowns.has(id):
+			spell_cooldowns[id] = spell.cooldown
+		else:
+			spell_cooldown = spell.cooldown
 	return {"ok": reason == "", "spell": spell, "reason": reason}
 
 
 ## Raises the Aegis. The same reasons as try_cast_spell().
 func try_cast_shield() -> Dictionary:
-	var reason := _pay(SHIELD_COST, shield_cooldown)
+	var reason := _pay(get_spell_cost(AEGIS.id), shield_cooldown)
 	if reason == "":
-		shield_timer = SHIELD_DURATION
+		_raise_aegis(SHIELD_DURATION)
 		shield_cooldown = SHIELD_COOLDOWN
 	return {"ok": reason == "", "duration": SHIELD_DURATION, "cooldown": shield_cooldown, "reason": reason}
 
@@ -259,6 +371,19 @@ func _step_mana(dt: float) -> void:
 
 # The Aegis
 
+## A ward from a charm or a scroll: it blocks as the Aegis does, but costs nothing and leaves
+## the spell itself ready. It never cuts short one that is already up.
+func apply_aegis_buff(seconds: float) -> void:
+	if seconds > 0.0 and not is_defeated():
+		_raise_aegis(seconds)
+
+
+func _raise_aegis(seconds: float) -> void:
+	if shield_timer <= 0.0:
+		_aegis_age = 0.0
+	shield_timer = maxf(shield_timer, seconds)
+
+
 func _step_aegis(dt: float, player_pos: Vector3) -> void:
 	shield_timer = maxf(0.0, shield_timer - dt)
 	_pulse = maxf(0.0, _pulse - dt)
@@ -266,9 +391,9 @@ func _step_aegis(dt: float, player_pos: Vector3) -> void:
 	if not aegis.visible:
 		return
 	_clock += dt
+	_aegis_age += dt
 	aegis.position = player_pos
-	var age := SHIELD_DURATION - shield_timer
-	var shown := minf(1.0, minf(age, shield_timer) / AEGIS_FADE)
+	var shown := minf(1.0, minf(_aegis_age, shield_timer) / AEGIS_FADE)
 	var surge := _pulse / AEGIS_PULSE
 	aegis.scale = Vector3.ONE * (lerpf(0.7, 1.0, smoothstep(0.0, 1.0, shown)) + 0.14 * surge)
 	_bands[0].rotation.y = _clock * 0.7
@@ -343,15 +468,21 @@ func set_reveal(amount: float) -> void:
 		band.material_override.set_shader_parameter("reveal", reveal)
 
 
-## All the HUD needs, in one dictionary.
+## All the HUD needs, in one dictionary. `spell_cooldown` is the active spell's.
 func get_stats() -> Dictionary:
+	var spell := get_active_spell()
+	var cooldowns := {}
+	for id in ALL_OFFENSIVE_SPELLS:
+		cooldowns[id] = get_spell_cooldown(id)
 	return {
 		"health": health, "max_health": max_health, "health_ratio": health / max_health,
 		"stamina": stamina, "max_stamina": max_stamina, "stamina_ratio": stamina / max_stamina,
 		"mana": mana, "max_mana": max_mana, "mana_ratio": mana / max_mana,
 		"exhausted": exhausted, "exhaustion_timer": exhaustion_timer, "sprinting": sprinting,
-		"active_spell": active_spell, "spell": get_active_spell(), "spell_cooldown": spell_cooldown,
-		"can_afford_spell": mana >= get_active_spell().cost,
+		"active_spell": active_spell, "spell": spell, "spell_cooldown": cooldowns[spell.id],
+		"can_afford_spell": mana >= spell.cost, "spell_cooldowns": cooldowns, "unlocked_spells": unlocked_spells.duplicate(),
+		"staff_focus_tier": staff_focus_tier, "spell_cost_mult": spell_cost_mult, "siphon_speed_mult": siphon_speed_mult,
+		"shield_cost": get_spell_cost(AEGIS.id), "stamina_buff": stamina_buff, "stamina_drain_mult": stamina_drain_mult,
 		"shield_active": is_shielded(), "shield_timer": shield_timer, "shield_cooldown": shield_cooldown,
 		"invulnerable": invulnerable > 0.0, "low_mana_flash": low_mana_flash, "hurt_flash": hurt_flash,
 		"defeated": is_defeated(),

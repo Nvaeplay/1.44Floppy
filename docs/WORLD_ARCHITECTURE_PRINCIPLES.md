@@ -23,3 +23,8 @@
 ## 5. Selective ASCII-Reality Coexistence (from `ASCII_REALITY_STUDY.md`)
 - Preserve cozy dark-fantasy warmth as the primary visual identity (≥85% solid painted stone/wood/foliage, warm amber lanterns driving primary light).
 - Selectively bleed crisp, colorful monospace ASCII glyphs (`@#%&*+=~:;01{}/\`) into portals, ancient inscriptions, magical relics, spell wakes, and localized bark/wall fracture seams — surging cleanly during `Tab` Reveal without strobing or cluttering combat sightlines.
+
+## 6. Target World Dimensions — Bright Sands Scale, Original Geography (Added 2026-12-25)
+- **Match the dimensions, NOT the layout:** Copying the layout or POI floorplan of Bright Sands (*The Cycle: Frontier*) is explicitly **deprecated** (`game/province/` is kept only as a historical reference build).
+- **Target footprint:** Eventually scale **1.44 Floppy's own original dark-fantasy world** (`game/cozy_lab/` and its successors) up to **Bright Sands' open-world dimensions and traversal pacing** (~`1.5 km × 1.5 km` to `2.0 km × 2.0 km` playable basin, `~2–4 km²`), where multi-minute cross-biome expeditions, sightline-blocking terrain ridges, mountain-integrated castles, and earned high-elevation panoramas pay off naturally.
+- **Streaming & density rule:** Achieve that full footprint via chunked active-window streaming + HLOD distant terrain/architecture (Principle 3) so the world stays cozy, handcrafted, and high-FPS rather than sparse or flat.

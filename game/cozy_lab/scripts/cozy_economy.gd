@@ -48,8 +48,17 @@ const CATEGORIES: Array[String] = ["crystal", "relic", "scroll", "consumable", "
 ## What nimble fingers can lift from a satchel. Bottles clink, so thieves leave them.
 const STEALABLE: Array[String] = ["crystal", "relic", "scroll", "artifact", "forage"]
 
-## `effect` holds what using one restores: any of mana, stamina, health.
-## Foraged food says `heal` where bottles say `health`; both are hit points.
+## The design names fragments the other way round. get_item(), sell_price() and the stash
+## functions that take an id understand both. The stash itself only ever holds catalog ids.
+const DESIGN_NAMES := {
+	"miststone_fragment": "frag_miststone", "verdant_fragment": "frag_verdant_shard",
+	"aetherite_fragment": "frag_aetherite", "voidglass_fragment": "frag_voidglass",
+	"astral_heart_fragment": "frag_astral_heart",
+}
+
+## `effect` holds what using one does. mana, stamina, health and heal restore that much; health
+## and heal are both hit points. stamina_buff_sec and aegis_sec last that many seconds.
+## `scroll` names the spell a forbidden scroll casts.
 const ITEMS := {
 	# Crystal fragments. Value and weight match CRYSTAL_TYPES.
 	"frag_miststone": {
@@ -244,16 +253,82 @@ const ITEMS := {
 		"uses": ["Master Relic", "Ancient Knowledge", "Merchant Sale"] as Array[String], "usable": false,
 		"effect": {},
 	},
+	# Brewed at the Herbalist's Cauldron.
+	"greater_salve": {
+		"id": "greater_salve", "name": "Greater Herbal Salve", "rarity": "uncommon", "category": "consumable",
+		"value": 68, "weight": 0.3, "max_stack": 5, "icon_glyph": "✚",
+		"description": "Silverleaf and moonveil in warm wax. The wound closes along a perfectly straight line.",
+		"uses": ["Apply (+65 HP)", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 65.0},
+	},
+	"trail_elixir": {
+		"id": "trail_elixir", "name": "Trail Runner Elixir", "rarity": "uncommon", "category": "consumable",
+		"value": 62, "weight": 0.25, "max_stack": 5, "icon_glyph": "➤",
+		"description": "Sour, green and fizzing. For twenty seconds the road seems to do the running.",
+		"uses": ["Drink (+100 Stamina)", "20 s Second Wind", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"stamina": 100.0, "stamina_buff_sec": 20.0},
+	},
+	"aether_draught": {
+		"id": "aether_draught", "name": "Aether Mana Draught", "rarity": "rare", "category": "consumable",
+		"value": 115, "weight": 0.3, "max_stack": 4, "icon_glyph": "◍",
+		"description": "Fern sap over ground Miststone. It settles into even layers, however hard it is shaken.",
+		"uses": ["Drink (+65 Mana)", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"mana": 65.0},
+	},
+	"deep_restorative": {
+		"id": "deep_restorative", "name": "Deep Gloomroot Tonic", "rarity": "rare", "category": "consumable",
+		"value": 140, "weight": 0.35, "max_stack": 4, "icon_glyph": "◑",
+		"description": "Black as a cellar and warm as a hearth. It puts you back as you were a while ago.",
+		"uses": ["Drink (+45 HP, +45 Mana)", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 45.0, "mana": 45.0},
+	},
+	"ward_charm": {
+		"id": "ward_charm", "name": "Sanctuary Ward Charm", "rarity": "epic", "category": "consumable",
+		"value": 185, "weight": 0.25, "max_stack": 3, "icon_glyph": "⬡",
+		"description": "A lily pressed in Voidglass. Snap it, and for six breaths nothing is allowed in.",
+		"uses": ["Break (6 s Aegis)", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"aegis_sec": 6.0},
+	},
+	# Forbidden scrolls. Each can be cast once, for no mana.
+	"scroll_time_ward": {
+		"id": "scroll_time_ward", "name": "Scroll of Time-Stop Ward", "rarity": "epic", "category": "scroll",
+		"value": 260, "weight": 0.15, "max_stack": 2, "icon_glyph": "⧗",
+		"description": "One word, written very small: WAIT. Everything that can hear it does.",
+		"uses": ["Cast Once (0 Mana)", "Spell Study", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"scroll": "time_ward"},
+	},
+	"scroll_astral_recall": {
+		"id": "scroll_astral_recall", "name": "Scroll of Astral Recall", "rarity": "rare", "category": "scroll",
+		"value": 210, "weight": 0.15, "max_stack": 2, "icon_glyph": "⌂",
+		"description": "It lists every place you have stood, newest first. Read the last line to go back.",
+		"uses": ["Cast Once (0 Mana)", "Spell Study", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"scroll": "astral_recall"},
+	},
+	"scroll_chain_surge": {
+		"id": "scroll_chain_surge", "name": "Scroll of Chain Surge", "rarity": "epic", "category": "scroll",
+		"value": 280, "weight": 0.15, "max_stack": 2, "icon_glyph": "ϟ",
+		"description": "The verse ends by telling you to read it again. The Academy burned every copy but this.",
+		"uses": ["Cast Once (0 Mana)", "Spell Study", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"scroll": "chain_surge"},
+	},
 }
 
+## `safe_slots` is the size of the soul-bound safe pocket. The materials go by their design names.
 const SATCHELS: Array[Dictionary] = [
-	{"name": "Patched Burlap Herb-Pouch", "slots": 8, "weight": 12.0},
-	{"name": "Weathered Leather Messenger Satchel", "slots": 10, "weight": 16.0},
-	{"name": "Buckled Archivist's Scroll-Satchel", "slots": 12, "weight": 21.0},
-	{"name": "Runed Reliquary Field Pack", "slots": 16, "weight": 28.0},
+	{"name": "Patched Burlap Herb-Pouch", "slots": 8, "weight": 12.0, "safe_slots": 1,
+		"upgrade_cost": 0, "upgrade_materials": {}},
+	{"name": "Weathered Leather Messenger Satchel", "slots": 10, "weight": 16.0, "safe_slots": 1,
+		"upgrade_cost": 0, "upgrade_materials": {}},
+	{"name": "Buckled Archivist's Scroll-Satchel", "slots": 12, "weight": 21.0, "safe_slots": 2,
+		"upgrade_cost": 280, "upgrade_materials": {"verdant_fragment": 2, "silverleaf_herb": 2}},
+	{"name": "Runed Reliquary Field Pack", "slots": 16, "weight": 28.0, "safe_slots": 2,
+		"upgrade_cost": 680, "upgrade_materials": {"aetherite_fragment": 2, "voidglass_fragment": 1, "starbloom_lily": 1}},
 ]
 ## What a new wizard carries.
 const STARTING_SATCHEL := 1
+## What every wizard can cast.
+const STARTING_SPELLS: Array[String] = ["arcane_bolt", "aether_surge", "arcane_aegis"]
+const MAX_STAFF_FOCUS := 3
 
 ## Chests, by the region they stand in, safest first. `drops` is [fewest, most] stacks,
 ## `items` gives each find its odds and the most that turn up together.
@@ -282,16 +357,21 @@ const PROFILE_FOLDER := "1.44Floppy"
 const PROFILE_FILE := "expedition_profile.json"
 
 
+## The catalog's id for an item, whichever way it was spelled.
+static func canonical_id(item_id: String) -> String:
+	return DESIGN_NAMES.get(item_id, item_id)
+
+
 ## The catalog entry, or {} if there is none.
 static func get_item(item_id: String) -> Dictionary:
-	return ITEMS.get(item_id, {})
+	return ITEMS.get(canonical_id(item_id), {})
 
 
 ## What a merchant pays, 0 for something unknown.
 static func sell_price(item_id: String, qty := 1) -> int:
-	if not ITEMS.has(item_id):
+	var item := get_item(item_id)
+	if item.is_empty():
 		return 0
-	var item: Dictionary = ITEMS[item_id]
 	return roundi(item.value * RARITIES[item.rarity].sell_mult) * maxi(qty, 0)
 
 
@@ -339,12 +419,13 @@ static func default_profile_path() -> String:
 	return base.replace("\\", "/").path_join(PROFILE_FOLDER).path_join(PROFILE_FILE)
 
 
-## Gold, stash and satchel, kept from one expedition to the next.
+## Gold, stash, satchel, spells and standing, kept from one expedition to the next.
 ## Every change is saved at once. With `persist` off it neither reads nor writes a file.
 class ExpeditionLedger extends RefCounted:
 	## An inner class only reaches the functions out there by way of the script.
 	const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
-	const VERSION := 1
+	## 2 added the safe pocket, spells, staff focus and standing. A version 1 file reads as new there.
+	const VERSION := 2
 
 	var gold := 0
 	var expeditions_completed := 0
@@ -352,6 +433,13 @@ class ExpeditionLedger extends RefCounted:
 	var stash := {}
 	## Index into SATCHELS. Change it with set_satchel_tier() so it is saved.
 	var satchel_tier := STARTING_SATCHEL
+	## A copy of the satchel's safe pocket: [{item_id, qty}]. Change it with set_safe_pocket().
+	var safe_pocket: Array[Dictionary] = []
+	var unlocked_spells: Array[String] = STARTING_SPELLS.duplicate()
+	## 0 is a bare staff.
+	var staff_focus_tier := 0
+	## What CozyReputation.to_dict() gave, {} for a stranger.
+	var oracle_reputation := {}
 	var persist: bool
 	var profile_path: String
 
@@ -362,6 +450,7 @@ class ExpeditionLedger extends RefCounted:
 
 	## Moves all that the satchel holds into the stash and empties it. Gold comes from selling.
 	## Call it once per extraction: an empty satchel still counts as an expedition.
+	## The safe pocket is not banked. It stays with the wizard, and is remembered as it is now.
 	func bank_expedition(inventory: RefCounted) -> Dictionary:
 		var count := 0
 		var value := 0
@@ -372,6 +461,8 @@ class ExpeditionLedger extends RefCounted:
 			count += stack.qty
 			value += Economy.sell_price(stack.item_id, stack.qty)
 		inventory.clear()
+		if "safe_pocket" in inventory:
+			safe_pocket = inventory.safe_pocket.duplicate(true)
 		expeditions_completed += 1
 		return {"items_secured": count, "estimated_value": value, "total_gold": gold,
 			"total_stash_value": stash_value(), "saved": save_profile()}
@@ -406,9 +497,56 @@ class ExpeditionLedger extends RefCounted:
 			value += Economy.sell_price(id, stash[id])
 		return value
 
+	func count_in_stash(item_id: String) -> int:
+		return stash.get(Economy.canonical_id(item_id), 0)
+
+	## Something unknown, or none of it, is ignored.
+	func add_to_stash(item_id: String, qty: int) -> void:
+		var id := Economy.canonical_id(item_id)
+		if ITEMS.has(id) and qty > 0:
+			stash[id] = stash.get(id, 0) + qty
+			save_profile()
+
+	## All of `qty` or nothing.
+	func remove_from_stash(item_id: String, qty: int) -> bool:
+		return qty > 0 and consume_stash_items({item_id: qty})
+
+	## `req` is {item_id: qty}. True if the stash holds all of it.
+	func has_stash_items(req: Dictionary) -> bool:
+		var needs := _needs(req)
+		return needs.keys().all(func(id: String) -> bool: return needs[id] >= 0 and count_in_stash(id) >= needs[id])
+
+	## Takes the whole of `req`, or nothing at all if any is missing.
+	func consume_stash_items(req: Dictionary) -> bool:
+		if not has_stash_items(req):
+			return false
+		var needs := _needs(req)
+		for id: String in needs:
+			if needs[id] > 0:
+				stash[id] -= needs[id]
+				if stash[id] == 0:
+					stash.erase(id)
+		save_profile()
+		return true
+
+	## False, and nothing is spent, if there is too little.
+	func spend_gold(amount: int) -> bool:
+		if amount < 0 or amount > gold:
+			return false
+		gold -= amount
+		save_profile()
+		return true
+
 	func set_satchel_tier(tier: int) -> void:
 		satchel_tier = clampi(tier, 0, SATCHELS.size() - 1)
 		save_profile()
+
+	## Takes the satchel's `safe_pocket`. Cheap to call whenever the satchel changes: it saves
+	## only if the pocket did.
+	func set_safe_pocket(stacks: Array[Dictionary]) -> void:
+		if stacks != safe_pocket:
+			safe_pocket = stacks.duplicate(true)
+			save_profile()
 
 	## Written beside the profile first, so a crash midway leaves one good copy.
 	func save_profile() -> bool:
@@ -421,7 +559,9 @@ class ExpeditionLedger extends RefCounted:
 		if file == null:
 			return false
 		var written := file.store_string(JSON.stringify({"version": VERSION, "gold": gold,
-			"expeditions_completed": expeditions_completed, "satchel_tier": satchel_tier, "stash": stash}, "\t"))
+			"expeditions_completed": expeditions_completed, "satchel_tier": satchel_tier, "stash": stash,
+			"safe_pocket": safe_pocket, "unlocked_spells": unlocked_spells, "staff_focus_tier": staff_focus_tier,
+			"oracle_reputation": oracle_reputation}, "\t"))
 		file.close()
 		return written and DirAccess.rename_absolute(fresh, profile_path) == OK
 
@@ -450,6 +590,41 @@ class ExpeditionLedger extends RefCounted:
 			for id: String in kept:
 				if ITEMS.has(id) and _whole(kept[id]) > 0:
 					stash[id] = _whole(kept[id])
+		_restore_pocket(data.get("safe_pocket"))
+		unlocked_spells = STARTING_SPELLS.duplicate()
+		var spells: Variant = data.get("unlocked_spells")
+		if spells is Array:
+			for spell: Variant in spells:
+				if spell is String and not spell.is_empty() and not spell in unlocked_spells:
+					unlocked_spells.append(spell)
+		staff_focus_tier = mini(_whole(data.get("staff_focus_tier")), MAX_STAFF_FOCUS)
+		var standing: Variant = data.get("oracle_reputation")
+		oracle_reputation = standing.duplicate(true) if standing is Dictionary else {}
+
+	## What the pocket has no room for goes in the stash rather than getting lost.
+	func _restore_pocket(stacks: Variant) -> void:
+		safe_pocket = []
+		if not stacks is Array:
+			return
+		for stack: Variant in stacks:
+			if not stack is Dictionary or not stack.get("item_id") is String or not ITEMS.has(stack.item_id):
+				continue
+			var qty := _whole(stack.get("qty"))
+			var fits := 0
+			if safe_pocket.size() < SATCHELS[satchel_tier].safe_slots:
+				fits = mini(qty, ITEMS[stack.item_id].max_stack)
+			if fits > 0:
+				safe_pocket.append({"item_id": stack.item_id, "qty": fits})
+			if qty > fits:
+				stash[stack.item_id] = stash.get(stack.item_id, 0) + qty - fits
+
+	## `req` by catalog id, so an item asked for under two names is counted once.
+	static func _needs(req: Dictionary) -> Dictionary:
+		var needs := {}
+		for id: String in req:
+			var known := Economy.canonical_id(id)
+			needs[known] = needs.get(known, 0) + int(req[id])
+		return needs
 
 	## JSON has only floats, and a file edited by hand may hold anything.
 	static func _whole(value: Variant) -> int:

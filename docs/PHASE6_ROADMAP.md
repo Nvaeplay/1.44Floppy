@@ -46,5 +46,6 @@ Wave 3 (Lead Integration, Full E2E Regression & RTX 3070 Ti GPU Proof)
 
 ---
 
-## Phase 8 — Map 2: Bright Sands–Scale Province (`640 m × 640 m`) + Single-Player Campaign Arc
-- Port the battle-tested Phase 6–7 extraction, Sanctuary Hub, Castle interior, foraging, backpack, goblin, and Trio Co-op systems onto the full `640 m × 640 m` Bright Sands–layout province (`game/province/`), adding multi-objective Single-Player Story missions against the Ancient Hacker.
+## Phase 8 — Full-Scale Original World (Bright Sands Dimensions, `~1.5–2.0 km`) + Single-Player Campaign Arc
+- Scale **1.44 Floppy's own original cozy dark-fantasy world** up to the **open-world dimensions and traversal scale of Bright Sands (*The Cycle: Frontier*)** (~`1.5 km × 1.5 km` to `2.0 km × 2.0 km` playable basin, streamed via active neighborhood chunks + geographically consistent macro-LOD distant vistas) — **without** copying Bright Sands' layout or POI floorplan (the old `game/province/` layout copy is deprecated and retained only as a historical archive).
+- Bring the battle-tested Phase 6–7 extraction, Sanctuary Hub, mountainside-integrated strongholds, foraging, backpack, goblin, and Trio Co-op systems onto the full-scale original world, adding multi-objective Single-Player Story missions against the Ancient Hacker.

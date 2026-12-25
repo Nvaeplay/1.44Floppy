@@ -2,23 +2,20 @@
 
 > **Purpose:** Single source of truth for model transitions, overnight `/goal` continuity, and quota-reset handoffs. Update this file at the end of every completed wave or model switch so no context is lost and no work is duplicated.
 
-- **Last Updated:** 2026-12-24 22:58 (local)
-- **Active Phase:** **Phase 5 (4× World Expansion, 3-Floor Explorable Castle, Lore/Oracles, Neutral Guards, Interactive Foraging, Visible 4-Tier Wizard Backpack, 3 Goblin Archetypes & Phase 5 Spatial Audio) COMPLETE & GPU-VERIFIED!** All **12 automated suites (`2,353` checks, `0` errors)** verified off **NVMe `C:`**, all **5 RTX 3070 Ti `1920×1080` Vulkan** showcase frames visually inspected (`0` engine errors), `build/floppy.exe` untouched (`91,648` B / `5.24%`). Phase 6 Game Design Spec (`docs/GAME_DESIGN_SPEC.md`), Roadmap (`docs/PHASE6_ROADMAP.md`), and `/goal` Prompt (`prompts/PHASE6_GOAL_PROMPT.md`) locked via `/grill-me` interview!
+- **Last Updated:** 2026-12-25 (local)
+- **Active Phase:** **Phase 6 (Complete Progression Loop, Sanctuary Hub, Soul-Bound Safe Pocket, Expanded Magic, 0-Mana Staff Butt Thrust, Persistent Oracle Reputation, Fair Thief Burrow Recovery, 29 Astra Version B Models + Mountainside Castle Redesign + 44 Painted Icons + Live `[U]` A/B Switcher) COMPLETE & GPU-VERIFIED!** All **15 automated suites (`3,442` checks, `0` errors)** verified off **NVMe `C:`**, all **6 RTX 3070 Ti `1920×1080` Vulkan** showcase frames visually inspected (`0` engine errors), `build/floppy.exe` untouched (`91,648` B / `5.24%`).
 - **Version Control & NVMe `C:` Deploy:**
   - Public GitHub repo: `https://github.com/Nvaeplay/1.44Floppy`
-  - Tags: `v0.3-cozy-lab-baseline` (`5fa94c5`) → `v0.4-extraction-loop` (`4f7beb3` on `main`) → `feat/phase5-world-castle-expansion` (Phase 5 + Phase 6 Design Spec pushed)
-  - Runtime profile & `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo). ElevenCreative MCP removed; Python REST pipeline active (`2,249 / 131,000` Creator credits used).
+  - Tags: `v0.3-cozy-lab-baseline` (`5fa94c5`) → `v0.4-extraction-loop` (`4f7beb3` on `main`) → `v0.5-world-castle-expansion` (`bb349d3`) → `feat/phase6-progression-loop` (Phase 6 pushed & PR opened)
+  - Runtime profile & `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo). ElevenCreative MCP removed; Python REST pipeline active (`2,249 / 131,000` Creator credits used; `0` spent in Phases 5–6).
 - **Preserved Scenes (100% Untouched):**
   - `game/diorama/diorama.tscn` (original art-reference diorama)
   - `game/province/province.tscn` (640 m Bright Sands province + West Bank Beauty Slice)
   - `build/floppy.exe` (`91,648` B / `5.24%`)
-- **Active Quota / Routing Status:**
-  - `claudeAgent` / `claude-opus-5-6` (`high`): Active (reset at 3:00 PM PT; running Cozy Lab builders).
-  - `codex` / `gpt-6.2-sol` (`high`): **Preferred GPT model (user standing preference to manage token usage — prioritize `gpt-6.2-sol` over `gpt-6.3-astra` whenever using GPT for concepts OR development!)**.
-  - `codex` / `gpt-6.3-astra`: Deprioritized standby (use only if explicitly requested or Sol unavailable).
-  - `antigravity` / `claude-opus-5-5`: Standby (Tier 1 fallback if Opus 5.6 hits quota)
-  - `codex` / `gpt-6.2-sol` (`high`): Available & verified (completed 4 concept plates + 2 art bibles)
-  - `codex` / `gpt-6.3-astra` (`high`): Standby (Tier 2 fallback for architecture/docs/experiments if all Claude quotas pause)
+- **Active Quota / Routing Status (Phase 6 Mandatory Boundaries):**
+  - `codex` / `gpt-6.3-astra`: **Art & Visual Development Lead** (completed all 7 Version B asset packs `A1`–`A7`, 29 `.glb`s + 44 painted icons + 7 Cycles A/B plates).
+  - `claudeAgent` / `claude-opus-5-6`: **Technical & Gameplay Lead** (completed all 10 gameplay, economy, magic, melee, audio, UI, castle, and integration workstreams).
+  - `gemini-helium`: Approved lightweight option for optional ElevenLabs ambient music expansion once user provides track/mood notes.
 
 ---
 
