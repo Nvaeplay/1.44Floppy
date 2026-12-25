@@ -11,6 +11,7 @@ extends Node3D
 const CameraRig := preload("res://cozy_lab/scripts/cozy_camera_rig.gd")
 const ProvincePlayer := preload("res://province/scripts/province_player.gd")
 const WizardMesh := preload("res://diorama/scripts/wizard_mesh.gd")
+const Pal := preload("res://diorama/scripts/diorama_palette.gd")
 
 enum { WASD_AIM, CLICK_TO_MOVE }
 const MODE_NAMES: Array[String] = ["WASD + Mouse Aim", "Click-to-Move"]
@@ -43,14 +44,286 @@ const CYAN := Color("24c8ff")
 const PHOSPHOR := Color("68ffae")
 const AMBER := Color("ffc828")
 
+## The bone that carries the back, the likeliest name first: this wizard's cloak is one piece.
+const BACK_BONES: Array[String] = ["Torso", "Spine", "Chest", "Pelvis_Cloak"]
+## The middle of the pack in the wizard's own space, leaning in with the cloak.
+const PACK_SEAT := Transform3D(Basis(Vector3.RIGHT, 0.245), Vector3(0.0, 0.54, -0.265))
+
+
+## Flat-shaded leather, cloth and brass. Every facet takes one colour of the pack's palette.
+class PackSculpt extends WizardMesh.Sculpt:
+	func tri(a: Vector3, b: Vector3, c: Vector3, ink: int) -> void:
+		var at := Vector2((ink + 0.5) / Backpack.INKS.size(), 0.5)
+		facet(a, b, c, at, at, at)
+
+	func box(at: Vector3, half: Vector3, ink: int, turn := Basis.IDENTITY) -> void:
+		for axis in 3:
+			for side: float in [-1.0, 1.0]:
+				var out := turn[axis] * half[axis] * side
+				var u := turn[(axis + 1) % 3] * half[(axis + 1) % 3]
+				var v := turn[(axis + 2) % 3] * half[(axis + 2) % 3] * side
+				tri(at + out - u - v, at + out - u + v, at + out + u + v, ink)
+				tri(at + out - u - v, at + out + u + v, at + out + u - v, ink)
+
+	## A soft-cornered bag through `rings` of [height, half width, half depth], from below up.
+	func bag(rings: Array, ink: int) -> void:
+		var last := PackedVector3Array()
+		for ring: Array in rings:
+			var x: float = ring[1]
+			var z: float = ring[2]
+			var cut := minf(x, z) * 0.45
+			var now := PackedVector3Array()
+			for p: Vector2 in [Vector2(x - cut, z), Vector2(x, z - cut), Vector2(x, cut - z), Vector2(x - cut, -z),
+					Vector2(cut - x, -z), Vector2(-x, cut - z), Vector2(-x, z - cut), Vector2(cut - x, z)]:
+				now.append(Vector3(p.x, ring[0], p.y))
+			if last.is_empty():
+				_lid(now, -1.0, ink)
+			else:
+				_wall(last, now, ink)
+			last = now
+		_lid(last, 1.0, ink)
+
+	func tube(from: Vector3, to: Vector3, radius: float, sides: int, ink: int, cap_ink: int) -> void:
+		var up := (to - from).normalized()
+		var x := up.cross(Vector3.RIGHT if absf(up.z) > 0.9 else Vector3.BACK).normalized()
+		var z := x.cross(up)
+		var low := PackedVector3Array()
+		var high := PackedVector3Array()
+		for i in sides:
+			var out := (x * sin(TAU * i / sides) + z * cos(TAU * i / sides)) * radius
+			low.append(from + out)
+			high.append(to + out)
+		_wall(low, high, ink)
+		_lid(low, -1.0, cap_ink)
+		_lid(high, 1.0, cap_ink)
+
+	## A flat strap laid through `path`.
+	func strap(path: Array, half_width: float, ink: int) -> void:
+		for i in path.size() - 1:
+			var way: Vector3 = path[i + 1] - path[i]
+			var ahead := way.normalized()
+			var up := ahead.cross(Vector3.RIGHT).normalized()
+			box((path[i] + path[i + 1]) * 0.5, Vector3(half_width, 0.005, way.length() * 0.5 + 0.003), ink, Basis(up.cross(ahead), up, ahead))
+
+	func _wall(low: PackedVector3Array, high: PackedVector3Array, ink: int) -> void:
+		for i in low.size():
+			var j := (i + 1) % low.size()
+			tri(low[i], high[i], low[j], ink)
+			tri(low[j], high[i], high[j], ink)
+
+	func _lid(ring: PackedVector3Array, up: float, ink: int) -> void:
+		for i in range(1, ring.size() - 1):
+			if up > 0.0:
+				tri(ring[0], ring[i + 1], ring[i], ink)
+			else:
+				tri(ring[0], ring[i], ring[i + 1], ink)
+
+
+## The satchel worn on the back, with a look for each tier. Its origin is the middle of the
+## bag and -Z points away from the wizard. Vials glow by themselves: there is no light here.
+class Backpack extends Node3D:
+	enum { CLOTH, CLOTH_DARK, CORD, LEATHER, LEATHER_DARK, STRAP, BRASS, BEDROLL, BEDROLL_DARK, UMBER, UMBER_DARK, GOLD, PARCHMENT }
+	const INKS: Array[Color] = [Color("#8A7A6C"), Color("#6A5A54"), Color("#C2A878"), Color("#94582F"), Color("#6E3D24"), Color("#43261F"),
+		Color("#D9A441"), Color("#8478A2"), Color("#5E5480"), Color("#5A3040"), Color("#3A1F30"), Color("#FFD648"), Color("#EAD9B0")]
+	const TIERS := 4
+	const DIM := 0.7                    ## glow of the vials of an empty satchel
+	const BRIGHT := 2.4
+	const WOBBLE := 0.13                ## radians, at the start of a rustle
+
+	var tier := -1
+	var fill := 0.0
+	var cloth: ShaderMaterial
+	var glow: ShaderMaterial
+	var bag: MeshInstance3D             ## swells as it fills
+	var kit: MeshInstance3D             ## straps and what is tied on
+	var vials: MeshInstance3D
+
+	var _rest := Transform3D.IDENTITY
+	var _shake := 0.0                   ## seconds left
+	var _shake_time := 1.0
+
+	static var _meshes := {}
+	static var _palette: ImageTexture
+
+	func _init(rest: Transform3D) -> void:
+		name = "WizardBackpack"
+		_rest = rest
+		transform = rest
+		if _palette == null:
+			var strip := Image.create(INKS.size(), 1, false, Image.FORMAT_RGB8)
+			for i in INKS.size():
+				strip.set_pixel(i, 0, INKS[i])
+			_palette = ImageTexture.create_from_image(strip)
+		cloth = Pal.make_surface_mat("", Color.WHITE, Vector3.ONE, 0.0, 0.0, 0.0)
+		cloth.set_shader_parameter("albedo_tex", _palette)
+		cloth.set_shader_parameter("circuit_scale", 6.0)
+		glow = Pal.make_surface_mat("", CYAN, Vector3.ONE, DIM)
+		bag = _part("Bag", cloth)
+		kit = _part("Kit", cloth)
+		vials = _part("Vials", glow)
+		dress(1, 0.0)
+
+	func _part(title: String, ink: Material) -> MeshInstance3D:
+		var node := MeshInstance3D.new()
+		node.name = title
+		node.material_override = ink
+		add_child(node)
+		return node
+
+	func dress(new_tier: int, fill_ratio: float) -> void:
+		new_tier = clampi(new_tier, 0, TIERS - 1)
+		fill = clampf(fill_ratio, 0.0, 1.0)
+		if new_tier != tier:
+			tier = new_tier
+			if not _meshes.has(tier):
+				_meshes[tier] = _sew(tier)
+			bag.mesh = _meshes[tier][0]
+			kit.mesh = _meshes[tier][1]
+			vials.mesh = _meshes[tier][2]
+			vials.visible = vials.mesh != null
+		bag.scale = Vector3(1.0 + 0.05 * fill, 1.0 + 0.03 * fill, 1.0 + 0.28 * fill)
+		glow.set_shader_parameter("emission_boost", lerpf(DIM, BRIGHT, fill))
+
+	func rustle(duration: float) -> void:
+		_shake_time = maxf(duration, 0.01)
+		_shake = _shake_time
+
+	func is_rustling() -> bool:
+		return _shake > 0.0
+
+	func step(dt: float) -> void:
+		if _shake <= 0.0:
+			return
+		_shake = maxf(0.0, _shake - dt)
+		var left := _shake / _shake_time
+		var t := _shake_time - _shake
+		transform = _rest * Transform3D(Basis.from_euler(Vector3(0.5 * sin(t * 37.0), 0.6 * sin(t * 23.0), sin(t * 29.0)) * WOBBLE * left),
+			Vector3(0.0, 0.006 * absf(sin(t * 29.0)) * left, 0.0))
+
+	## The bag, what is tied to it and the vials, null without any.
+	static func _sew(look: int) -> Array:
+		var b := PackSculpt.new()
+		var k := PackSculpt.new()
+		var v := PackSculpt.new()
+		match look:
+			0: _sew_pouch(b, k)
+			1: _sew_satchel(b, k)
+			2: _sew_explorer(b, k, v)
+			3: _sew_relic(b, k, v)
+		return [b.to_mesh(null), k.to_mesh(null), v.to_mesh(null) if not v.pts.is_empty() else null]
+
+	## Over the shoulder and in under the front of the cloak. `side` is 1 or -1.
+	static func _shoulder(k: PackSculpt, side: float, half_width: float, ink: int) -> void:
+		var path := []
+		for p: Vector3 in [Vector3(0.10, 0.625, -0.195), Vector3(0.115, 0.70, -0.150), Vector3(0.135, 0.748, -0.100), Vector3(0.145, 0.752, -0.040),
+				Vector3(0.150, 0.744, 0.020), Vector3(0.152, 0.722, 0.060), Vector3(0.152, 0.690, 0.085)]:
+			path.append(PACK_SEAT.affine_inverse() * Vector3(p.x * side, p.y, p.z))
+		k.strap(path, half_width, ink)
+
+	static func _sew_pouch(b: PackSculpt, k: PackSculpt) -> void:
+		b.bag([[-0.105, 0.070, 0.036], [-0.080, 0.115, 0.054], [-0.020, 0.128, 0.060], [0.045, 0.100, 0.050], [0.072, 0.046, 0.026], [0.100, 0.074, 0.040]], CLOTH)
+		b.bag([[0.062, 0.058, 0.034], [0.080, 0.056, 0.033]], CORD)
+		# A patch, and the big stitches that hold it.
+		var turn := Basis(Vector3.BACK, 0.2)
+		b.box(Vector3(0.035, -0.030, -0.060), Vector3(0.040, 0.032, 0.005), CLOTH_DARK, turn)
+		for i in 4:
+			var out := Vector2.from_angle(i * PI * 0.5)
+			b.box(Vector3(0.035, -0.030, -0.065) + turn * Vector3(out.x * 0.038, out.y * 0.030, 0.0), Vector3(0.010, 0.0025, 0.003), CORD, turn * Basis(Vector3.BACK, i * PI * 0.5))
+		for i in 3:
+			b.box(Vector3(-0.070, -0.045 + i * 0.028, -0.056), Vector3(0.011, 0.0025, 0.004), CORD, Basis(Vector3.BACK, 0.5))
+		_shoulder(k, 1.0, 0.008, CORD)
+
+	## Body, flap and the belts across it at each of `belts`.
+	static func _sew_body(b: PackSculpt, half: float, body: int, flap: int, belts: Array, clasp: int) -> void:
+		b.bag([[-0.120, half - 0.020, 0.048], [-0.100, half, 0.060], [0.070, half, 0.058], [0.108, half - 0.012, 0.050]], body)
+		b.box(Vector3(0.0, 0.108, -0.006), Vector3(half + 0.004, 0.009, 0.060), flap)
+		b.box(Vector3(0.0, 0.046, -0.064), Vector3(half + 0.004, 0.066, 0.007), flap)
+		b.box(Vector3(0.0, -0.028, -0.063), Vector3(half * 0.72, 0.014, 0.006), flap)
+		for x: float in belts:
+			b.box(Vector3(x, 0.000, -0.071), Vector3(0.012, 0.108, 0.005), STRAP)
+			b.box(Vector3(x, -0.042, -0.077), Vector3(0.019, 0.015, 0.004), clasp)
+			b.box(Vector3(x, -0.042, -0.080), Vector3(0.010, 0.007, 0.003), STRAP)
+
+	static func _tie_bedroll(k: PackSculpt) -> void:
+		k.tube(Vector3(-0.150, 0.150, 0.0), Vector3(0.150, 0.150, 0.0), 0.034, 8, BEDROLL, BEDROLL_DARK)
+		for x: float in [-0.080, 0.080]:
+			k.tube(Vector3(x - 0.009, 0.150, 0.0), Vector3(x + 0.009, 0.150, 0.0), 0.0375, 8, STRAP, STRAP)
+
+	## A glowing vial in two metal caps, standing at (x, z).
+	static func _clip_vial(k: PackSculpt, v: PackSculpt, x: float, z: float, half: float, radius: float, metal: int) -> void:
+		var foot := Vector3(x, -0.015, z)
+		var up := Vector3.UP * half
+		v.tube(foot - up, foot + up, radius, 6, 0, 0)
+		k.tube(foot - up * 1.22, foot - up * 0.86, radius + 0.004, 6, metal, metal)
+		k.tube(foot + up * 0.86, foot + up * 1.14, radius + 0.004, 6, metal, metal)
+		k.tube(foot + up * 1.14, foot + up * 1.38, radius * 0.5, 6, metal, metal)
+
+	static func _sew_satchel(b: PackSculpt, k: PackSculpt) -> void:
+		_sew_body(b, 0.132, LEATHER, LEATHER_DARK, [-0.070, 0.070], BRASS)
+		b.box(Vector3(0.0, -0.082, -0.062), Vector3(0.048, 0.026, 0.009), LEATHER_DARK)
+		_tie_bedroll(k)
+		for side: float in [-1.0, 1.0]:
+			_shoulder(k, side, 0.014, STRAP)
+
+	static func _sew_explorer(b: PackSculpt, k: PackSculpt, v: PackSculpt) -> void:
+		_sew_body(b, 0.138, LEATHER_DARK, LEATHER, [-0.085, 0.0, 0.085], BRASS)
+		for x: float in [-0.118, 0.118]:
+			b.box(Vector3(x, -0.100, -0.052), Vector3(0.022, 0.018, 0.012), BRASS)
+		_tie_bedroll(k)
+		for side: float in [-1.0, 1.0]:
+			_shoulder(k, side, 0.019, STRAP)
+			_shoulder_studs(k, side, BRASS)
+		# The scroll tube, a roll of parchment looking out.
+		k.tube(Vector3(0.170, -0.115, -0.005), Vector3(0.170, 0.085, -0.005), 0.028, 8, UMBER, BRASS)
+		k.tube(Vector3(0.170, 0.085, -0.005), Vector3(0.170, 0.118, -0.005), 0.018, 6, PARCHMENT, PARCHMENT)
+		for y: float in [-0.085, 0.055]:
+			k.tube(Vector3(0.170, y - 0.008, -0.005), Vector3(0.170, y + 0.008, -0.005), 0.031, 8, BRASS, BRASS)
+		_clip_vial(k, v, -0.168, -0.010, 0.050, 0.024, BRASS)
+
+	static func _shoulder_studs(k: PackSculpt, side: float, metal: int) -> void:
+		k.box(PACK_SEAT.affine_inverse() * Vector3(0.147 * side, 0.753, -0.010), Vector3(0.022, 0.006, 0.010), metal, PACK_SEAT.basis.inverse())
+
+	static func _sew_relic(b: PackSculpt, k: PackSculpt, v: PackSculpt) -> void:
+		_sew_body(b, 0.140, UMBER, UMBER_DARK, [-0.095, 0.095], GOLD)
+		# Gold along the edge of the flap and round the foot.
+		b.box(Vector3(0.0, -0.022, -0.069), Vector3(0.145, 0.005, 0.005), GOLD)
+		for x: float in [-0.141, 0.141]:
+			b.box(Vector3(x, 0.046, -0.067), Vector3(0.005, 0.072, 0.007), GOLD)
+			b.box(Vector3(x * 0.86, -0.102, -0.052), Vector3(0.022, 0.018, 0.012), GOLD)
+		b.box(Vector3(0.0, 0.112, -0.064), Vector3(0.145, 0.006, 0.006), GOLD)
+		# The sigil: a gold wheel with four rays round a live crystal.
+		b.tube(Vector3(0.0, 0.030, -0.066), Vector3(0.0, 0.030, -0.078), 0.036, 8, GOLD, GOLD)
+		b.tube(Vector3(0.0, 0.030, -0.076), Vector3(0.0, 0.030, -0.080), 0.025, 8, UMBER_DARK, UMBER_DARK)
+		for i in 4:
+			var out := Vector2.from_angle(PI * 0.25 + i * PI * 0.5) * 0.042
+			b.box(Vector3(out.x, 0.030 + out.y, -0.074), Vector3(0.012, 0.004, 0.004), GOLD, Basis(Vector3.BACK, PI * 0.25 + i * PI * 0.5))
+		v.tube(Vector3(0.0, 0.030, -0.060), Vector3(0.0, 0.030, -0.106), 0.013, 4, 0, 0)
+		# The scroll case across the top.
+		k.tube(Vector3(-0.140, 0.148, 0.0), Vector3(0.140, 0.148, 0.0), 0.029, 8, UMBER_DARK, GOLD)
+		for x: float in [-0.138, -0.060, 0.060, 0.138]:
+			k.tube(Vector3(x - 0.008, 0.148, 0.0), Vector3(x + 0.008, 0.148, 0.0), 0.033, 8, GOLD, GOLD)
+		for side: float in [-1.0, 1.0]:
+			_shoulder(k, side, 0.019, UMBER_DARK)
+			_shoulder_studs(k, side, GOLD)
+			_clip_vial(k, v, 0.172 * side, -0.010, 0.066, 0.026, GOLD)
+
+
 var wizard: WizardMesh
 var contact_shadow: MeshInstance3D
 var crystal_light: OmniLight3D
 var aim_reticle: MeshInstance3D
 var waypoint_ring: MeshInstance3D
+var backpack: Backpack
 
 ## Optional: tells where first-person bolts start and when to hide the wizard.
 var camera_rig: CameraRig
+
+## Optional, for places with one floor above another: like the functions given to setup(), with
+## the height of the wizard's feet as the last argument to say which floor is meant.
+## `height_3d_fn` may answer NAN where only the plain ground counts. Unset, all is as in 2D.
+var height_3d_fn := Callable()      ## (x, z, ref_y) -> float
+var walkable_3d_fn := Callable()    ## (x, z, ref_y) -> bool
+var blocked_3d_fn := Callable()     ## (x, z, radius, ref_y) -> bool
 
 var control_mode := WASD_AIM
 var camera_mode: int = CameraRig.Mode.DIORAMA_25D
@@ -78,6 +351,8 @@ var _stuck := 0.0
 var _time := 0.0
 var _stride := 0.0                  ## 0..1 through the Walk clip
 var _pose_clock := 0.0
+var _pack_bone := -1                ## -1 hangs the pack on the wizard itself
+var _pack_offset := PACK_SEAT       ## from that bone
 
 
 func _init() -> void:
@@ -90,6 +365,8 @@ func _init() -> void:
 	clips.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
 	clips.get_animation("Walk").loop_mode = Animation.LOOP_LINEAR
 	clips.get_animation("Cast").loop_mode = Animation.LOOP_NONE
+
+	_wear_backpack()
 
 	contact_shadow = ProvincePlayer._make_contact_shadow()
 	add_child(contact_shadow)
@@ -123,7 +400,8 @@ func setup(start_pos: Vector3, start_yaw: float, height_fn: Callable, walkable_f
 
 
 ## Puts the wizard on the ground at (pos.x, pos.z), standing still, or on the nearest open
-## ground. Follow with CozyCameraRig.jump_to().
+## ground. With floors above one another pos.y picks the floor. Follow with
+## CozyCameraRig.jump_to().
 func teleport_to(pos: Vector3, yaw: float) -> void:
 	velocity = Vector2.ZERO
 	_drive = Vector2.ZERO
@@ -132,6 +410,7 @@ func teleport_to(pos: Vector3, yaw: float) -> void:
 	cast_cooldown = 0.0
 	clear_move_target()
 	_turn_to(yaw + PI)
+	ground_pos.y = pos.y
 	var spot := _nearest_open(Vector2(pos.x, pos.z))
 	_stand_at(spot.x, spot.y)
 	aim_world_pos = ground_pos + facing * 4.0
@@ -191,7 +470,7 @@ func get_control_mode_name() -> String:
 func set_move_target(world_pos: Vector3) -> void:
 	if camera_mode != CameraRig.Mode.DIORAMA_25D:
 		return
-	move_target = Vector3(world_pos.x, _height_fn.call(world_pos.x, world_pos.z), world_pos.z)
+	move_target = Vector3(world_pos.x, _ground_at(world_pos.x, world_pos.z), world_pos.z)
 	has_move_target = true
 	_nearest = INF
 	_stuck = 0.0
@@ -229,25 +508,84 @@ func crystal_world_position() -> Vector3:
 	return wizard.crystal_world_position()
 
 
+# The satchel
+
+## Hangs the pack on the back, where the pose carries it and hiding the wizard hides it.
+func _wear_backpack() -> void:
+	var bones := wizard.skeleton
+	for title in BACK_BONES:
+		if _pack_bone < 0:
+			_pack_bone = bones.find_bone(title)
+	var mount: Node3D
+	if _pack_bone >= 0:
+		var hook := BoneAttachment3D.new()
+		hook.bone_name = bones.get_bone_name(_pack_bone)
+		hook.bone_idx = _pack_bone
+		bones.add_child(hook)
+		_pack_offset = bones.get_bone_global_rest(_pack_bone).affine_inverse() * PACK_SEAT
+		mount = hook
+	else:
+		mount = Node3D.new()
+		wizard.add_child(mount)
+	mount.name = "BackpackMount"
+	backpack = Backpack.new(_pack_offset)
+	mount.add_child(backpack)
+	# The wizard feeds these the reveal and the clock along with its own.
+	wizard.materials.append_array([backpack.cloth, backpack.glow])
+
+
+## Shows the satchel of a tier, 0 to 3, bulging and glowing the more is in it.
+func set_satchel_visual(tier: int, fill_ratio: float) -> void:
+	backpack.dress(tier, fill_ratio)
+
+
+## The middle of the pack, read from the pose itself, so it never trails a frame.
+func backpack_world_position() -> Vector3:
+	if _pack_bone < 0:
+		return wizard.global_transform * _pack_offset.origin
+	return wizard.skeleton.global_transform * wizard.skeleton.get_bone_global_pose(_pack_bone) * _pack_offset.origin
+
+
+## Jostles the pack, as when something is taken out of it.
+func trigger_backpack_rustle(duration := 0.7) -> void:
+	backpack.rustle(duration)
+
+
 # Ground
 
 func is_open(x: float, z: float) -> bool:
-	return _walkable_fn.call(x, z) and not _blocked_fn.call(x, z, BODY_R)
+	return _can_stand(x, z) and not _is_blocked(x, z, BODY_R)
+
+
+func _ground_at(x: float, z: float) -> float:
+	if height_3d_fn.is_valid():
+		var floor_y: float = height_3d_fn.call(x, z, ground_pos.y)
+		if not is_nan(floor_y):
+			return floor_y
+	return _height_fn.call(x, z)
+
+
+func _can_stand(x: float, z: float) -> bool:
+	return walkable_3d_fn.call(x, z, ground_pos.y) if walkable_3d_fn.is_valid() else _walkable_fn.call(x, z)
+
+
+func _is_blocked(x: float, z: float, r: float) -> bool:
+	return blocked_3d_fn.call(x, z, r, ground_pos.y) if blocked_3d_fn.is_valid() else _blocked_fn.call(x, z, r)
 
 
 func _normal_at(x: float, z: float) -> Vector3:
 	const E := 0.1
 	const LEDGE := 0.15
-	var here: float = _height_fn.call(x, z)
+	var here := _ground_at(x, z)
 	# The drop at the edge of a deck or a cliff is no slope: count what lies across it as level.
 	var rise := func(dx: float, dz: float) -> float:
-		var by: float = _height_fn.call(x + dx, z + dz) - here
+		var by := _ground_at(x + dx, z + dz) - here
 		return by if absf(by) < LEDGE else 0.0
 	return Vector3(rise.call(-E, 0.0) - rise.call(E, 0.0), 2.0 * E, rise.call(0.0, -E) - rise.call(0.0, E)).normalized()
 
 
 func _stand_at(x: float, z: float) -> void:
-	ground_pos = Vector3(x, _height_fn.call(x, z), z)
+	ground_pos = Vector3(x, _ground_at(x, z), z)
 	ground_normal = _normal_at(x, z)
 
 
@@ -323,7 +661,7 @@ func _clear(from: Vector2, v: Vector2, dt: float) -> bool:
 	var next := from + v * dt
 	var ahead := from + v.normalized() * BODY_R
 	return is_open(next.x, next.y) and is_open(ahead.x, ahead.y) \
-			and absf(_height_fn.call(ahead.x, ahead.y) - ground_pos.y) <= MAX_STEP
+			and absf(_ground_at(ahead.x, ahead.y) - ground_pos.y) <= MAX_STEP
 
 
 # Aiming
@@ -392,6 +730,7 @@ func _animate(dt: float, fired: bool) -> void:
 	else:
 		_place_body()
 	wizard.set_clock(_time)
+	backpack.step(dt)
 
 
 func _take_pose() -> void:
@@ -433,4 +772,4 @@ func _place_body() -> void:
 
 func _flat_on_ground(at: Vector3, lift: float) -> Transform3D:
 	var normal := _normal_at(at.x, at.z)
-	return Transform3D(Basis(Quaternion(Vector3.UP, normal)), Vector3(at.x, _height_fn.call(at.x, at.z), at.z) + normal * lift)
+	return Transform3D(Basis(Quaternion(Vector3.UP, normal)), Vector3(at.x, _ground_at(at.x, at.z), at.z) + normal * lift)

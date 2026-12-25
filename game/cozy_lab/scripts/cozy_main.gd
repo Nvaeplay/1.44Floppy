@@ -1,12 +1,13 @@
 extends Node
-## The cozy lab, playable: four pockets of one island and the valley beyond, seen as a
-## diorama, over the wizard's shoulder or through their eyes, in three art styles. The world
-## is drawn in its own viewport, so it can run at a lower resolution while the overlay stays
-## sharp.
+## The cozy lab, playable: eight pockets of one land, the three floors of Oracle's Bastion and
+## the valley beyond, seen as a diorama, over the wizard's shoulder or through their eyes, in
+## three art styles. The world is drawn in its own viewport, so it can run at a lower
+## resolution while the overlay stays sharp.
 ##
-## An expedition runs through it: siphon crystals, open chests, keep clear of the skeletons
-## and carry the satchel out through the waystone. The modules do the work and know nothing
-## of each other; this script reads the keys and passes the news between them.
+## An expedition runs through it: siphon crystals, open chests, pick what grows, keep clear of
+## the skeletons and a hand on the backpack, and carry the satchel out through a waystone. The
+## modules do the work and know nothing of each other; this script reads the keys and passes
+## the news between them.
 ##
 ## Everything advances in step(), so a test can play the real thing tick by tick.
 
@@ -16,6 +17,9 @@ const Horizon := preload("res://cozy_lab/scripts/cozy_horizon.gd")
 const CameraRig := preload("res://cozy_lab/scripts/cozy_camera_rig.gd")
 const Player := preload("res://cozy_lab/scripts/cozy_player.gd")
 const Creatures := preload("res://cozy_lab/scripts/cozy_creatures.gd")
+const Castle := preload("res://cozy_lab/scripts/cozy_castle.gd")
+const Guards := preload("res://cozy_lab/scripts/cozy_guards.gd")
+const Foraging := preload("res://cozy_lab/scripts/cozy_foraging.gd")
 const AsciiFx := preload("res://cozy_lab/scripts/cozy_ascii_fx.gd")
 const Style := preload("res://cozy_lab/scripts/cozy_style.gd")
 const Hud := preload("res://cozy_lab/scripts/cozy_hud.gd")
@@ -45,6 +49,13 @@ const FULL_GAP := 2.0
 const CHANT_GAP := 10.0
 const WHISPER_GAP := 15.0
 const WHISPERS: Array[String] = ["voice_hacker_whisper_1", "voice_hacker_whisper_2"]
+## A tap of F reads too. The same page is not offered again this soon.
+const LORE_HOLD := 0.35
+const LORE_GAP := 4.0
+## A wizard this worn down looks like easy prey.
+const WEAK_HEALTH := 0.35
+## CozyGuards' names for what CozyAudio calls otherwise.
+const GUARD_SOUNDS := {"guard_halt": "halt", "telegraph": "aggro", "attack": "clash"}
 const EAR_HEIGHT := 1.4
 const FLAME_HEIGHT := 1.2
 const AUDIO_FADE_MSEC := 80
@@ -65,6 +76,9 @@ var horizon: Horizon
 var camera_rig: CameraRig
 var player: Player
 var creatures: Creatures
+var castle: Castle
+var guards: Guards                  ## the wardens of the castle
+var foraging: Foraging
 var ascii: AsciiFx
 var style: Style
 var hud: Hud
@@ -81,6 +95,7 @@ var bolts: Array[Bolt] = []         ## in flight or bursting
 var reveal := 0.0                   ## 0 fantasy, 1 circuit
 var reveal_target := 0.0
 var sky_clock := 0.0
+var cur_floor := 0                  ## of the castle, 1 to 3, or 0 outside it
 
 var _reveal_time := 0.0
 var _cast_queued := false
@@ -96,6 +111,10 @@ var _chant_wait := 0.0
 var _whisper_wait := 0.0
 var _whispers := 0                  ## so far
 var _ascii_heard := -1              ## the ASCII mode the audio was last told of
+var _reading := {}                  ## the page F is held on
+var _read_time := 0.0
+var _read_id := ""                  ## the page last read
+var _read_wait := 0.0
 var _fires: Array[Vector3] = []
 
 @onready var world_view: SubViewportContainer = $WorldView
@@ -113,16 +132,22 @@ func _ready() -> void:
 	horizon = Horizon.new()
 	world_viewport.add_child(horizon)
 	horizon.build()
+	castle = Castle.new()
+	world_viewport.add_child(castle)
+	castle.setup()
 
 	var start := Layout.REGIONS[0]
 	camera_rig = CameraRig.new()
 	world_viewport.add_child(camera_rig)
-	camera_rig.setup(Layout.get_ground_height, regions.is_solid_bolt_obstacle)
+	camera_rig.setup(_floor_under, _is_stone)
 	camera_rig.persp_camera.far = PERSPECTIVE_FAR
 	camera_rig.iso_camera.far = DIORAMA_FAR
 	player = Player.new()
 	world_viewport.add_child(player)
 	player.camera_rig = camera_rig
+	player.height_3d_fn = castle.height_at
+	player.walkable_3d_fn = _can_walk
+	player.blocked_3d_fn = _is_blocked
 	player.setup(start.warp_pos, start.warp_yaw, Layout.get_ground_height, Layout.is_walkable, regions.is_blocked)
 	camera_rig.jump_to(player.visual_position(), start.warp_yaw)
 
@@ -131,8 +156,14 @@ func _ready() -> void:
 	world_viewport.add_child(bolts_root)
 	creatures = Creatures.new()
 	world_viewport.add_child(creatures)
-	creatures.setup(Layout.get_ground_height, Layout.is_walkable, regions.is_blocked)
-	camera_rig.target_3d_fn = creatures.is_creature_at
+	creatures.setup(Layout.get_ground_height, Layout.is_walkable, _is_blocked_outdoors, true)
+	guards = Guards.new()
+	world_viewport.add_child(guards)
+	guards.setup(castle, Layout.get_ground_height, Layout.is_walkable, regions.is_blocked)
+	foraging = Foraging.new()
+	world_viewport.add_child(foraging)
+	foraging.setup(Layout.get_ground_height, Layout.is_walkable, _is_blocked_outdoors, expedition_seed)
+	camera_rig.target_3d_fn = _is_somebody_at
 	ascii = AsciiFx.new()
 	world_viewport.add_child(ascii)
 	ascii.setup(Layout.get_ground_height, {"chests": regions.chests})
@@ -149,6 +180,8 @@ func _ready() -> void:
 	inventory_ui.item_used.connect(_on_item_used)
 	inventory_ui.item_dropped.connect(_on_item_dropped)
 	inventory_ui.ui_sound.connect(audio.play_ui_event)
+	inventory.changed.connect(_sync_backpack)
+	_sync_backpack()
 	get_viewport().size_changed.connect(_fit_window)
 	set_style(Style.Style.HYBRID)
 	_apply_reveal()
@@ -161,10 +194,15 @@ func _prepare_expedition() -> void:
 	world_viewport.add_child(vitals)
 	crystals = Crystals.new()
 	world_viewport.add_child(crystals)
-	crystals.setup(Layout.get_ground_height, Layout.is_walkable, regions.is_blocked)
+	crystals.height_3d_fn = castle.height_at
+	crystals.walkable_3d_fn = _can_walk
+	crystals.blocked_3d_fn = _is_blocked
+	crystals.setup(Layout.get_ground_height, Layout.is_walkable, _is_blocked_outdoors, expedition_seed,
+		castle.get_crystal_anchors())
 	loot = Loot.new()
 	world_viewport.add_child(loot)
-	loot.setup(Layout.get_ground_height, Economy)
+	loot.setup(Layout.get_ground_height, Economy, expedition_seed, regions.get_waystone_positions(),
+		castle.get_chest_anchors())
 	regions.hide_interactive_statics()
 	crystals.spawn_expedition(expedition_seed)
 	loot.spawn_expedition(expedition_seed)
@@ -176,10 +214,62 @@ func _prepare_expedition() -> void:
 	audio.setup(Vector3(4.5, -0.5, 2.5))
 	creatures.on_sound_fn = audio.play_creature_event
 	creatures.on_player_hit_fn = _on_player_hit
+	creatures.on_pickpocket_start_fn = func(_pos: Vector3) -> void: player.trigger_backpack_rustle()
+	creatures.on_pickpocket_steal_fn = _lose_to_thief
+	creatures.on_loot_recovered_fn = _take_back
+	creatures.on_alert_fn = _on_creature_alert
+	guards.on_sound_fn = func(event: String, _kind: String, pos: Vector3) -> void:
+		audio.play_guard_event(GUARD_SOUNDS.get(event, event), pos)
+	guards.on_player_hit_fn = _on_player_hit
+	guards.on_alert_fn = _on_guard_alert
 	for places: Array in Regions.DRESSING.values():
 		for place: Array in places:
 			if place[0] == "camp_brazier":
 				_fires.append(Vector3(place[1], Layout.get_ground_height(place[1], place[2]) + FLAME_HEIGHT, place[2]))
+
+
+# Ground and walls. The castle answers for its own floors, the regions for the rest.
+
+## The ground for the camera, on the floor the wizard is on.
+func _floor_under(x: float, z: float) -> float:
+	var y := castle.height_at(x, z, player.ground_pos.y if player != null else 0.0)
+	return Layout.get_ground_height(x, z) if is_nan(y) else y
+
+
+## Whether the ground at this height is the castle's. Beneath the ramp it is not.
+func _is_on_castle(x: float, z: float, ref_y: float) -> bool:
+	return not is_nan(castle.height_at(x, z, ref_y))
+
+
+func _can_walk(x: float, z: float, ref_y: float) -> bool:
+	if _is_on_castle(x, z, ref_y):
+		return castle.is_walkable_at(x, z, ref_y)
+	return Layout.is_walkable(x, z) and (not castle.contains_xz(x, z) or castle.is_walkable_at(x, z, ref_y))
+
+
+func _is_blocked(x: float, z: float, radius: float, ref_y: float) -> bool:
+	return castle.is_blocked_at(x, z, radius, ref_y) or (not _is_on_castle(x, z, ref_y) and regions.is_blocked(x, z, radius))
+
+
+## For those who never go upstairs.
+func _is_blocked_outdoors(x: float, z: float, radius := 0.32) -> bool:
+	return regions.is_blocked(x, z, radius) or castle.is_blocked_at(x, z, radius, Layout.get_ground_height(x, z))
+
+
+## What stops bolts and the camera's arm.
+func _is_stone(pos: Vector3) -> bool:
+	return regions.is_solid_bolt_obstacle(pos) or castle.is_solid_at(pos)
+
+
+## For aiming. Unlike check_bolt_hit() it hurts nobody.
+func _is_somebody_at(pos: Vector3) -> bool:
+	if creatures.is_creature_at(pos):
+		return true
+	return guards.get_children().any(func(warden: Node) -> bool:
+		if not warden is Guards.Warden or warden.state == Guards.State.DEFEATED:
+			return false
+		var up: Vector3 = pos - warden.position
+		return up.y >= 0.0 and up.y <= Guards.HIT_TALL and Vector2(up.x, up.z).length() <= Guards.HIT_R)
 
 
 ## The audio has just stopped everything, but it only lets go of the loops once its own thread
@@ -228,6 +318,7 @@ func step(dt: float, move_input := Vector2.ZERO, sprint := false, cursor_overrid
 	_full_wait = maxf(0.0, _full_wait - dt)
 	_chant_wait = maxf(0.0, _chant_wait - dt)
 	_whisper_wait = maxf(0.0, _whisper_wait - dt)
+	_read_wait = maxf(0.0, _read_wait - dt)
 	_step_bolts(dt)
 
 	if _is_overlay_up():
@@ -255,7 +346,11 @@ func step(dt: float, move_input := Vector2.ZERO, sprint := false, cursor_overrid
 	style.attach_camera(camera_rig.active_camera())
 
 	_stream(dt)
-	creatures.step(dt, player.ground_pos)
+	cur_floor = castle.current_floor_for(player.ground_pos)
+	castle.step(dt, player.ground_pos, _is_perspective())
+	guards.step(dt, player.ground_pos, cur_floor)
+	creatures.step(dt, player.ground_pos, player.facing, player.backpack_world_position(),
+		breath.exhausted or vitals.health < vitals.max_health * WEAK_HEALTH)
 	_interact(dt, interact_hold)
 	if _reveal_time != reveal_target:
 		_reveal_time = move_toward(_reveal_time, reveal_target, dt / REVEAL_TIME)
@@ -331,9 +426,9 @@ func _step_bolts(dt: float) -> void:
 			bolts.remove_at(i)
 
 
-## Walls stop bolts, and so do the creatures they hit.
+## Walls stop bolts, and so do the creatures and wardens they hit.
 func _stops_bolt(pos: Vector3, damage := 1) -> bool:
-	return regions.is_solid_bolt_obstacle(pos) or creatures.check_bolt_hit(pos, damage)
+	return _is_stone(pos) or creatures.check_bolt_hit(pos, damage) or guards.check_bolt_hit(pos, damage).hit
 
 
 func _cycle_spell(dir: int) -> void:
@@ -353,7 +448,7 @@ func _raise_shield() -> void:
 
 # The expedition
 
-## Only what the prompt shows gets the held F, so a crystal and a chest never both answer.
+## Only what the prompt shows gets the held F, so no two things ever both answer.
 func _interact(dt: float, hold: bool) -> void:
 	if not hold:
 		_interact_spent = false
@@ -365,27 +460,93 @@ func _interact(dt: float, hold: bool) -> void:
 		_on_crystal_event, _pick_up)
 	var find := loot.step(dt, at, kind == "chest" or kind == "waystone", _hurt, creatures.guards,
 		audio.play_loot_event, _take_loot)
-	if siphon.shattered or find.opened != "" or find.extraction_completed:
+	var forage := foraging.step(dt, at, kind == "forage")
+	if not forage.picked.is_empty():
+		_take_plant(forage.picked)
+	var has_read := _step_reading(dt, kind == "lore", hold)
+	if siphon.shattered or find.opened != "" or find.extraction_completed or not forage.picked.is_empty() or has_read:
 		_interact_spent = true
+	if find.opened != "" and find.protected:
+		guards.report_theft(find.pos, find.floor, find.title)
+	if guards.collect_seal(at):
+		audio.play_loot_event("pickup", "rare", at)
+		hud.push_toast("Vault Seal Taken", "Its warden will not miss it now.", Hud.GOLD)
+	var threat: bool = find.threat_nearby or creatures.has_hostile_nearby(at) or guards.has_hostile_nearby(at)
 	_busy = siphon.is_siphoning or find.is_channeling
 	audio.update_crystal_audio(dt, siphon.nearest_dist, siphon.nearest_tier, siphon.is_siphoning, siphon.progress,
 		siphon.nearest_pos)
-	audio.update_extraction_audio(dt, find.is_channeling, find.extraction_progress, find.threat_nearby, loot.waystone_pos)
-	audio.set_tension_active((find.is_channeling or find.threat_nearby) and not hud.summary_panel.visible)
+	audio.update_extraction_audio(dt, find.is_channeling, find.extraction_progress, threat, loot.waystone_pos)
+	audio.set_tension_active((find.is_channeling or threat) and not hud.summary_panel.visible)
 	if find.extraction_completed:
 		_extract()
-	hud.set_prompt({} if _is_overlay_up() else _find_prompt(), find.threat_nearby)
+	hud.set_prompt({} if _is_overlay_up() else _find_prompt(), threat)
 
 
-## What F would do here: go on with what it is doing, or else begin with the nearest thing.
+## What F would do here: go on with what it is doing, or else begin with the first of a chest
+## or a waystone, a crystal, a plant and a page of lore.
 func _find_prompt() -> Dictionary:
-	var crystal := crystals.get_nearest_prompt(player.ground_pos)
-	var other := loot.get_nearest_prompt(player.ground_pos)
-	if crystal.is_empty() or other.is_empty():
-		return other if crystal.is_empty() else crystal
-	if crystal.active or other.active:
-		return crystal if crystal.active else other
-	return crystal if crystal.distance <= other.distance else other
+	var at := player.ground_pos
+	var offers: Array[Dictionary] = [loot.get_nearest_prompt(at), crystals.get_nearest_prompt(at), _plant_prompt(at),
+		_lore_prompt(at)]
+	var first := {}
+	for offer in offers:
+		if offer.is_empty():
+			continue
+		if offer.active:
+			return offer
+		if first.is_empty():
+			first = offer
+	return first
+
+
+func _plant_prompt(at: Vector3) -> Dictionary:
+	var plant := foraging.get_nearest_prompt(at)
+	if plant.is_empty():
+		return {}
+	return {
+		"kind": "forage", "node_id": plant.node_id, "title": Economy.get_item(plant.item_id).name, "rarity": plant.rarity,
+		"action": "Hold F — Pick", "progress": plant.progress, "color": Economy.RARITIES[plant.rarity].color,
+		"detail": plant.detail, "active": plant.progress > 0.0, "pos": plant.pos,
+	}
+
+
+func _lore_prompt(at: Vector3) -> Dictionary:
+	var page := castle.get_nearest_lore(at)
+	if page.is_empty() or (page.id == _read_id and _read_wait > 0.0):
+		return {}
+	return {
+		"kind": "lore", "node_id": page.id, "title": page.title, "rarity": "", "action": "F — Read",
+		"progress": _read_time / LORE_HOLD, "color": Hud.AMBER, "detail": page.speaker, "active": _read_time > 0.0,
+		"pos": page.pos,
+	}
+
+
+## Reads once F has been held long enough, or when a shorter press ends. True when it did.
+func _step_reading(dt: float, reads: bool, hold: bool) -> bool:
+	if reads:
+		var page := castle.get_nearest_lore(player.ground_pos)
+		if page.id != _reading.get("id", ""):
+			_read_time = 0.0
+		_reading = page
+		_read_time += dt
+	if _reading.is_empty():
+		return false
+	var has_read := _read_time >= LORE_HOLD - 1e-4 if reads else not hold and not _is_overlay_up()
+	if has_read:
+		hud.push_page(_reading.title, _reading.body)
+		audio.play_forage_event("lore", _reading.pos)
+		_read_id = _reading.id
+		_read_wait = LORE_GAP
+	if has_read or not reads:
+		_reading = {}
+		_read_time = 0.0
+	return has_read
+
+
+## What does not fit is left lying where it grew.
+func _take_plant(plant: Dictionary) -> void:
+	audio.play_forage_event("pick", plant.pos)
+	_stow(plant.item_id, plant.qty, plant.pos)
 
 
 func _on_crystal_event(event: String, tier: String, pos: Vector3) -> void:
@@ -407,13 +568,65 @@ func _pick_up(item_id: String, qty: int, _rarity: String, _pos: Vector3) -> int:
 ## The contents of a chest. What does not fit is thrown out beside it.
 func _take_loot(items: Array, _rarity: String, pos: Vector3) -> void:
 	for item: Dictionary in items:
-		var fit := inventory.add_item(item.item_id, item.qty)
-		if fit.added > 0:
-			_announce(item.item_id, fit.added)
-		if fit.leftover > 0:
-			crystals.spawn_drop(item.item_id, fit.leftover, item.rarity, pos, item.value)
-			audio.play_loot_event("full", item.rarity, pos)
-			_warn_full()
+		_stow(item.item_id, item.qty, pos)
+
+
+## Into the satchel with it. What does not fit falls to the ground at `pos`.
+func _stow(item_id: String, qty: int, pos: Vector3) -> void:
+	var fit := inventory.add_item(item_id, qty)
+	if fit.added > 0:
+		_announce(item_id, fit.added)
+	if fit.leftover > 0:
+		var rarity: String = Economy.get_item(item_id).rarity
+		crystals.spawn_drop(item_id, fit.leftover, rarity, pos, Economy.sell_price(item_id))
+		audio.play_loot_event("full", rarity, pos)
+		_warn_full()
+
+
+## The pack on the wizard's back is the satchel, as big and as full.
+func _sync_backpack() -> void:
+	player.set_satchel_visual(inventory.satchel_tier, maxf(float(inventory.used_slots()) / inventory.max_slots,
+		inventory.total_weight() / inventory.max_weight))
+
+
+## A thief's pick: one of the dearest thing it can carry off. {} when there is none, or when
+## the wizard has made it out.
+func _lose_to_thief(_thief: Node3D) -> Dictionary:
+	var best := -1
+	for i in inventory.slots.size():
+		if inventory.slots[i].is_empty() or not Economy.is_stealable(inventory.slots[i].item_id):
+			continue
+		if best < 0 or Economy.sell_price(inventory.slots[i].item_id) > Economy.sell_price(inventory.slots[best].item_id):
+			best = i
+	if best < 0 or hud.summary_panel.visible:
+		return {}
+	var taken := inventory.remove_at(best)
+	var item := Economy.get_item(taken.item_id)
+	return {"id": taken.item_id, "name": item.name, "rarity": item.rarity, "qty": taken.qty}
+
+
+## The very thing that was stolen, back in the satchel.
+func _take_back(item: Dictionary, pos: Vector3) -> void:
+	hud.push_toast("Loot Recovered", "You take back your %s." % item.name, Hud.EMERALD)
+	_stow(item.id, item.qty, pos)
+
+
+## _take_back() has told of what came back.
+func _on_creature_alert(kind: String, msg: String, _pos: Vector3) -> void:
+	match kind:
+		"pickpocket":
+			hud.push_toast("Pickpocketed!", msg, Hud.CRIMSON)
+		"pickpocket_empty":
+			hud.push_toast("Empty Pockets", msg, Hud.MUTED)
+		"loot_lost":
+			hud.push_toast("Loot Lost", msg, Hud.CRIMSON)
+		"war_cry":
+			hud.push_toast("Goblin Raiders", msg, Hud.CRIMSON)
+
+
+func _on_guard_alert(kind: String, title: String, text: String, _pos: Vector3) -> void:
+	var colors := {"greet": Hud.CYAN, "warn": Hud.AMBER, "hostile": Hud.CRIMSON, "defeated": Hud.GOLD}
+	hud.push_toast(title, text, colors.get(kind, Hud.IVORY))
 
 
 func _announce(item_id: String, qty: int) -> void:
@@ -454,6 +667,7 @@ func _fall() -> void:
 	inventory.clear()
 	vitals.reset()
 	creatures.reset()
+	guards.reset()
 	_busy = false
 	_interact_spent = true
 	warp_to(0)
@@ -472,8 +686,10 @@ func _on_satchel_closed() -> void:
 
 func _on_item_used(_slot_idx: int, effect: Dictionary) -> void:
 	vitals.restore_mana(effect.get("mana", 0.0))
-	vitals.heal(effect.get("health", 0.0))
-	vitals.stamina = minf(vitals.max_stamina, vitals.stamina + effect.get("stamina", 0.0))
+	# The tonics say health, what grows wild says heal.
+	vitals.heal(effect.get("health", 0.0) + effect.get("heal", 0.0))
+	vitals.restore_stamina(effect.get("stamina", 0.0))
+	audio.play_forage_event("consume")
 
 
 func _on_item_dropped(item_id: String, qty: int, rarity: String, value: int) -> void:
@@ -484,11 +700,13 @@ func _on_item_dropped(item_id: String, qty: int, rarity: String, value: int) -> 
 
 func _step_sound(dt: float) -> void:
 	_sync_ascii_audio()
+	audio.set_indoor_floor(cur_floor)
 	var at := player.visual_position()
 	_stride += player.velocity.length() * dt
 	if _stride >= (SPRINT_STRIDE if player.sprinting else WALK_STRIDE):
 		_stride = 0.0
-		audio.play_footstep(_surface_at(at.x, at.z), at, player.sprinting)
+		var is_paved := _is_on_castle(at.x, at.z, player.ground_pos.y)
+		audio.play_footstep("stone" if is_paved else _surface_at(at.x, at.z), at, player.sprinting)
 	var fire := _fires[0]
 	for flame in _fires:
 		if flame.distance_squared_to(at) < fire.distance_squared_to(at):
@@ -588,7 +806,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			inventory_ui.toggle()
 		KEY_B, KEY_QUOTELEFT:
 			toggle_reveal()
-		KEY_F1, KEY_F2, KEY_F3, KEY_F4:
+		KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8:
 			warp_to(event.physical_keycode - KEY_F1)
 		KEY_F11:
 			toggle_fullscreen()
@@ -684,14 +902,20 @@ func reset_lab() -> void:
 	vitals.reset()
 	crystals.spawn_expedition(expedition_seed)
 	loot.spawn_expedition(expedition_seed)
+	foraging.reset(expedition_seed)
 	_busy = false
 	_interact_spent = true
+	_reading = {}
+	_read_time = 0.0
+	_read_id = ""
 	_stride = 0.0
 	reveal_target = 0.0
 	_reveal_time = 0.0
 	reveal = 0.0
 	_apply_reveal()
 	creatures.reset()
+	guards.reset()
+	_sync_backpack()
 	camera_rig.release_mouse(false)
 	camera_rig.set_aim_hold(false)
 	camera_rig.set_mode(CameraRig.Mode.DIORAMA_25D, true)
@@ -710,6 +934,8 @@ func _arrive() -> void:
 	_stream(0.0)
 	regions.step(0.0)
 	style.attach_camera(camera_rig.active_camera())
+	cur_floor = castle.current_floor_for(player.ground_pos)
+	castle.update_cutaway(player.ground_pos, _is_perspective())
 	_refresh_hud(0.0)
 
 
@@ -720,6 +946,7 @@ func _stream(dt: float) -> void:
 	creatures.set_active_regions(awake)
 	crystals.set_active_regions(awake)
 	loot.set_active_regions(awake)
+	foraging.update_streaming(awake)
 	ascii.set_active_regions(awake)
 
 
@@ -729,7 +956,9 @@ func _refresh_hud(dt: float) -> void:
 	hud.set_style(style.style)
 	hud.set_ascii(ascii.mode)
 	hud.set_aiming(camera_rig.aim_hold and camera_rig.mode == CameraRig.Mode.THIRD_PERSON_OTS)
-	hud.set_region(status.current_name, "%d / %d Regions Loaded" % [status.active, status.total])
+	# The back of the castle is nearer the moor than the terrace it stands on.
+	var place: String = Layout.get_region("citadel").name if cur_floor > 0 else status.current_name
+	hud.set_region(place, "%d / %d Regions Loaded" % [status.active, status.total], castle.get_floor_label(cur_floor))
 	hud.update_vitals(vitals.get_stats())
 	hud.update_satchel_badge(inventory.used_slots(), inventory.max_slots, inventory.total_weight(), inventory.max_weight,
 		inventory.total_value())
@@ -751,6 +980,9 @@ func _apply_reveal() -> void:
 	player.set_reveal(reveal)
 	camera_rig.set_reveal(reveal)
 	creatures.set_reveal(reveal)
+	castle.set_reveal(reveal)
+	guards.set_reveal(reveal)
+	foraging.set_reveal(reveal)
 	ascii.set_reveal(reveal)
 	vitals.set_reveal(reveal)
 	crystals.set_reveal(reveal)

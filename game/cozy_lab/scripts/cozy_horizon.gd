@@ -1,5 +1,5 @@
 extends Node3D
-## The land beyond the basin, from its rim out to 320 m: mountains behind the north and
+## The land beyond the basin, from its rim out to 360 m: mountains behind the north and
 ## east, valleys in the south and west, the river on its way to a lake, a town on the
 ## hillside above it and a citadel far off on its cliff.
 ##
@@ -12,9 +12,12 @@ extends Node3D
 const Layout := preload("res://cozy_lab/scripts/cozy_layout.gd")
 
 const SEED := 1442
-const FAR_RIM := 320.0
+const FAR_RIM := 360.0
 const SPOKES := 150
 const RINGS := 34
+
+## Height of the valley floor along the rivers.
+const FLOOR := -4.2
 
 const AMBER := Color("ffc828")
 
@@ -31,44 +34,41 @@ const SPIRE := Color("2c2850")
 
 ## Water: x, height, z and half width at each bend.
 const EAST_REACH: Array[Vector4] = [
-	Vector4(19.6, -6.85, 4.1, 3.4), Vector4(24.0, -6.87, 5.0, 4.2), Vector4(31.0, -7.0, 9.5, 2.9),
-	Vector4(40.0, -7.2, 21.0, 2.8), Vector4(45.0, -7.4, 36.0, 3.0), Vector4(56.0, -7.6, 48.0, 3.2),
-	Vector4(63.0, -7.8, 62.0, 3.8), Vector4(72.0, -8.0, 74.0, 5.0),
+	Vector4(41.7, -3.9, 4.8, 3.4), Vector4(46.0, -3.92, 5.6, 4.2), Vector4(53.0, -4.0, 10.0, 2.9),
+	Vector4(62.0, -4.1, 22.0, 2.8), Vector4(66.0, -4.2, 38.0, 3.0), Vector4(77.0, -4.35, 54.0, 3.2),
+	Vector4(88.0, -4.55, 72.0, 3.8), Vector4(99.0, -4.9, 88.0, 5.0),
 ]
 const SOUTH_REACH: Array[Vector4] = [
-	Vector4(-1.45, -6.85, 19.6, 2.0), Vector4(-2.6, -6.87, 24.0, 2.4), Vector4(-4.5, -7.0, 32.0, 2.4),
-	Vector4(0.0, -7.2, 44.0, 2.6), Vector4(14.0, -7.4, 54.0, 2.8), Vector4(34.0, -7.6, 61.0, 3.2),
-	Vector4(52.0, -7.8, 68.0, 3.8), Vector4(70.0, -8.0, 77.0, 5.0),
+	Vector4(-1.2, -3.9, 41.7, 2.0), Vector4(-2.4, -3.92, 46.0, 2.4), Vector4(-4.0, -4.0, 54.0, 2.4),
+	Vector4(1.0, -4.1, 66.0, 2.6), Vector4(18.0, -4.2, 74.0, 2.8), Vector4(44.0, -4.35, 79.0, 3.2),
+	Vector4(70.0, -4.55, 86.0, 3.8), Vector4(95.0, -4.9, 94.0, 5.0),
 ]
 const OUTLET: Array[Vector4] = [
-	Vector4(80.0, -8.0, 74.0, 5.0), Vector4(98.0, -8.2, 62.0, 4.0), Vector4(120.0, -8.5, 58.0, 4.2),
-	Vector4(148.0, -8.9, 70.0, 4.8), Vector4(182.0, -9.3, 66.0, 5.5), Vector4(214.0, -9.7, 82.0, 6.5),
-	Vector4(246.0, -10.0, 84.0, 7.0),
+	Vector4(108.0, -4.9, 91.0, 5.0), Vector4(130.0, -5.1, 77.0, 4.0), Vector4(152.0, -5.4, 72.0, 4.2),
+	Vector4(180.0, -5.8, 84.0, 4.8), Vector4(212.0, -6.2, 78.0, 5.5), Vector4(244.0, -6.6, 92.0, 6.5),
+	Vector4(276.0, -6.9, 92.0, 7.0),
 ]
-## The upper river comes down to the twin falls from here.
+## The brook that feeds the tarn above the twin falls comes down behind the rim from here.
 const FEEDER: Array[Vector4] = [
-	Vector4(-14.0, 17.0, -80.0, 2.6), Vector4(-13.0, 13.5, -64.0, 2.4), Vector4(-7.0, 9.5, -48.0, 2.2),
-	Vector4(-4.0, 6.2, -34.0, 1.9), Vector4(-1.7, 4.5, -24.0, 1.6), Vector4(-1.6, 4.36, -19.9, 1.5),
+	Vector4(-14.0, 18.0, -106.0, 2.6), Vector4(-13.0, 14.0, -90.0, 2.4), Vector4(-8.0, 10.0, -74.0, 2.2),
+	Vector4(-4.0, 7.5, -60.0, 1.9), Vector4(-2.0, 6.2, -49.0, 1.6),
 ]
 ## Middle and radius of the lake.
-const LAKE := Vector3(74.0, -8.0, 78.0)
-const LAKE_WIDE := 17.0
+const LAKE := Vector3(102.0, -4.9, 95.0)
+const LAKE_WIDE := 24.0
 
 ## The southern river bends round this wooded hill, which keeps the valley out of sight of
 ## the cove: middle, flat top and foot, height.
-const KNOLL := {"at": Vector2(10.0, 31.0), "top": 7.0, "foot": 17.0, "y": 5.6}
-
-## The keep of CozyRegions stands on this spur: middle, half width and depth, height.
-const SPUR := {"at": Vector2(24.4, -24.4), "yaw": -45.0, "half": Vector2(15.0, 13.0), "y": 5.7}
+const KNOLL := {"at": Vector2(16.0, 59.0), "top": 5.0, "foot": 13.0, "y": 4.6}
 
 const CITADEL_AT := Vector3(-102.0, 30.0, -102.0)
 const CITADEL_PAD := 17.0
 
 ## The town is laid out by metres from the origin along TOWN_OUT and metres across it.
 const TOWN_OUT := Vector2(0.69, 0.7238)
-const TOWN_ROAD: Array[Vector2] = [Vector2(126, 0), Vector2(129, -20), Vector2(138, -31), Vector2(146, -14),
-	Vector2(148, 12), Vector2(155, 31), Vector2(166, 27), Vector2(170, 17)]
-const TOWN_ABBEY := Vector2(172.0, 2.0)
+const TOWN_ROAD: Array[Vector2] = [Vector2(171, 0), Vector2(174, -20), Vector2(183, -31), Vector2(191, -14),
+	Vector2(193, 12), Vector2(200, 31), Vector2(211, 27), Vector2(215, 17)]
+const TOWN_ABBEY := Vector2(217.0, 2.0)
 const TOWN_WIDE := 48.0
 const COTTAGES := 80
 const PINES := 112
@@ -99,7 +99,7 @@ void fragment() {
 	vec3 paint = pow(COLOR.rgb, vec3(2.2));
 	paint *= 0.72 + 0.56 * blotches(world_pos.xz / 11.0 + world_pos.y * 0.05);
 	// Dusk gathers with distance, so each ridge stands off from the one behind.
-	float away = smoothstep(30.0, 300.0, length(world_pos.xz));
+	float away = smoothstep(50.0, 340.0, length(world_pos.xz));
 	vec3 glow = HAZE * away * 0.42;
 
 	if (reveal > 0.0) {
@@ -348,7 +348,7 @@ func _raise_land() -> void:
 		_shores[i] = shore
 		# Just under the rim's back, or down at the foot of the cliff where the valley is.
 		var low := _lowland(rad_to_deg(way.angle()))
-		_crests[i] = _carve(way * shore, lerpf(Layout.terrain_height(inside.x, inside.y) - 0.35, -7.15, low))
+		_crests[i] = _carve(way * shore, lerpf(Layout.terrain_height(inside.x, inside.y) - 0.35, FLOOR, low))
 		_points[i * RINGS] = Vector3(inside.x, _crests[i] - 0.25 * low, inside.y)
 		for k in range(1, RINGS):
 			var at := way * shore * pow(FAR_RIM / shore, (k - 1.0) / (RINGS - 2.0))
@@ -383,8 +383,8 @@ func _raise_land() -> void:
 
 ## Metres from the origin to where the island's edge distance falls to `edge`.
 func _rim(way: Vector2, edge: float) -> float:
-	var near := 12.0
-	var far := 34.0
+	var near := 30.0
+	var far := 64.0
 	for turn in 20:
 		var middle := (near + far) * 0.5
 		if Layout.edge_distance(way.x * middle, way.y * middle) > edge:
@@ -411,35 +411,33 @@ func _shape(at: Vector2, spoke: int) -> float:
 	var range_share := smoothstep(-176.0, -152.0, a) * (1.0 - smoothstep(4.0, 18.0, a))
 	var gap := 1.0 - smoothstep(14.0, 26.0, absf(a + 136.0))
 	var screen := 1.0 - smoothstep(24.0, 38.0, absf(rad_to_deg(angle_difference(deg_to_rad(a), deg_to_rad(-152.0)))))
-	var dip := 1.0 - smoothstep(4.0, 9.0, absf(a + 118.0))
-	var shoulder := lerpf(lerpf(7.0, 9.0, range_share), lerpf(14.0, 16.0, smoothstep(8.0, 18.0, absf(a + 126.0))), screen)
+	var dip := 1.0 - smoothstep(4.0, 9.0, absf(a + 130.0))
+	var shoulder := lerpf(lerpf(7.0, 9.0, range_share), lerpf(14.0, 16.0, smoothstep(8.0, 18.0, absf(a + 130.0))), screen)
 	shoulder = lerpf(shoulder, 9.5, dip) + soft
 	var beyond := lerpf(lerpf(-3.0, 9.0, range_share), 4.0, gap) + soft * 5.0
-	var high := lerpf(lerpf(_crests[spoke], shoulder, smoothstep(_shores[spoke], 39.0, r)), beyond, smoothstep(46.0, 92.0, r))
-	var valley := -7.15 + 1.1 * smoothstep(24.0, 34.0, r) + soft * 2.2 * smoothstep(28.0, 60.0, r)
+	var high := lerpf(lerpf(_crests[spoke], shoulder, smoothstep(_shores[spoke], 66.0, r)), beyond, smoothstep(70.0, 115.0, r))
+	var valley := FLOOR + 1.1 * smoothstep(46.0, 56.0, r) + soft * 2.2 * smoothstep(50.0, 85.0, r)
 	var y := lerpf(high, valley, low)
 
 	y = maxf(y, lerpf(KNOLL.y, valley, smoothstep(KNOLL.top, KNOLL.foot, at.distance_to(KNOLL.at))))
 
 	# Mountains in the north and east, rounder hills everywhere else.
 	var ridge := _ridges.get_noise_2d(at.x, at.y) * 0.5 + 0.5
-	var fall := 1.0 - 0.35 * smoothstep(275.0, FAR_RIM, r)
-	var first := smoothstep(lerpf(lerpf(55.0, 78.0, low), 120.0, gap), lerpf(155.0, 196.0, gap), r)
-	y += range_share * fall * (first * (16.0 + 30.0 * ridge) + smoothstep(180.0, 255.0, r) * (5.0 + 10.0 * ridge))
-	y += (1.0 - range_share) * fall * smoothstep(130.0, 250.0, r) * (13.0 + 12.0 * soft + 8.0 * ridge)
-	# The cliff the keep of the near citadel backs onto.
-	y += (1.0 - smoothstep(18.0, 38.0, absf(a + 45.0))) * smoothstep(45.0, 66.0, r) * 13.0
+	var fall := 1.0 - 0.35 * smoothstep(310.0, FAR_RIM, r)
+	var first := smoothstep(lerpf(lerpf(78.0, 100.0, low), 135.0, gap), lerpf(175.0, 205.0, gap), r)
+	y += range_share * fall * (first * (16.0 + 30.0 * ridge) + smoothstep(200.0, 285.0, r) * (5.0 + 10.0 * ridge))
+	y += (1.0 - range_share) * fall * smoothstep(150.0, 275.0, r) * (13.0 + 12.0 * soft + 8.0 * ridge)
+	# The cliffs behind the castle.
+	y += (1.0 - smoothstep(18.0, 38.0, absf(a + 45.0))) * smoothstep(68.0, 90.0, r) * 13.0
 
 	# No peak runs away from the rest.
 	y = minf(y, 50.0 + (y - 50.0) * 0.45)
 
 	# The town's hillside, and the ridge that closes the view above it.
 	var town := _to_town(at)
-	var hill := smoothstep(122.0, 178.0, town.x) * 27.0 + smoothstep(178.0, 225.0, town.x) * 13.0
-	y = lerpf(y, maxf(y, -7.6 + hill + soft * 1.5), 1.0 - smoothstep(38.0, 75.0, absf(town.y)))
+	var hill := smoothstep(167.0, 223.0, town.x) * 27.0 + smoothstep(223.0, 270.0, town.x) * 13.0
+	y = lerpf(y, maxf(y, FLOOR - 0.45 + hill + soft * 1.5), 1.0 - smoothstep(38.0, 75.0, absf(town.y)))
 
-	var out := (at - SPUR.at).rotated(deg_to_rad(SPUR.yaw)).abs() - (SPUR.half as Vector2)
-	y = _tie(y, SPUR.y, out.max(Vector2.ZERO).length(), 0.8)
 	y = _tie(y, CITADEL_AT.y, at.distance_to(Vector2(CITADEL_AT.x, CITADEL_AT.z)) - CITADEL_PAD, 1.0)
 
 	# Water goes last, so nothing stands in it.
@@ -450,7 +448,7 @@ func _shape(at: Vector2, spoke: int) -> float:
 ## under the falls are steep, the banks further off gentle.
 func _carve(at: Vector2, y: float) -> float:
 	var r := at.length()
-	var steep := lerpf(4.0, 0.45, smoothstep(26.0, 60.0, r))
+	var steep := lerpf(4.0, 0.45, smoothstep(48.0, 82.0, r))
 	var spare := 0.6 + r * 0.055
 	y = _tie(y, LAKE.y - 0.35, at.distance_to(Vector2(LAKE.x, LAKE.z)) - LAKE_WIDE - spare, 0.40)
 	for course: Array[Vector4] in [EAST_REACH, SOUTH_REACH, OUTLET, FEEDER]:
@@ -627,8 +625,8 @@ func _build_town() -> void:
 	for turn in 6000:
 		if _houses.size() >= COTTAGES:
 			break
-		var spot := Vector2(_rng.randf_range(123.0, 188.0), _rng.randf_range(-TOWN_WIDE, TOWN_WIDE))
-		if absf(spot.y) > TOWN_WIDE - (spot.x - 123.0) * 0.2 or spot.distance_to(TOWN_ABBEY) < 14.0:
+		var spot := Vector2(_rng.randf_range(168.0, 233.0), _rng.randf_range(-TOWN_WIDE, TOWN_WIDE))
+		if absf(spot.y) > TOWN_WIDE - (spot.x - 168.0) * 0.2 or spot.distance_to(TOWN_ABBEY) < 14.0:
 			continue
 		var at := _from_town(spot)
 		var to_road := INF
@@ -729,11 +727,11 @@ func _plant(title: String, mesh: Mesh, count: int, tall: float, tints: Array[Col
 		if places.size() >= count:
 			break
 		# Thicker nearby, where they stand out from one another.
-		var r := lerpf(32.0, 158.0, pow(_rng.randf(), 1.25))
+		var r := lerpf(52.0, 180.0, pow(_rng.randf(), 1.25))
 		var at := Vector2.from_angle(_rng.randf_range(0.0, TAU)) * r
 		var y := surface(at.x, at.y)
-		var size := _rng.randf_range(0.75, 1.25) * lerpf(0.8, 1.7, smoothstep(32.0, 120.0, r))
-		if not _may_grow(at, y, y + tall * size, size * 3.0):
+		var size := _rng.randf_range(0.75, 1.25) * lerpf(0.8, 1.7, smoothstep(52.0, 140.0, r))
+		if is_nan(y) or not _may_grow(at, y, y + tall * size, size * 3.0):
 			continue
 		_trees.append(Vector4(at.x, y, at.y, y + tall * size))
 		places.append(Transform3D(Basis(Vector3.UP, _rng.randf_range(0.0, TAU)) * size, Vector3(at.x, y, at.y)))
@@ -750,20 +748,20 @@ func _plant(title: String, mesh: Mesh, count: int, tall: float, tints: Array[Col
 	_show_many(title, grove, _land_paint)
 
 
-## Woods keep off the water, the town, the near keep's spur and the far citadel, and out of
+## Woods keep off the water, the town and the far citadel, and out of
 ## the way of the diorama's camera and the two great views from the terrace.
 func _may_grow(at: Vector2, y: float, top: float, wide: float) -> bool:
 	const SPOT := Vector2(10.25, -4.2)
 	if _shore(at) < wide + 1.5 or at.distance_to(Vector2(CITADEL_AT.x, CITADEL_AT.z)) < CITADEL_PAD + 6.0:
 		return false
 	var town := _to_town(at)
-	if town.x > 120.0 and absf(town.y) < TOWN_WIDE + 6.0 or at.distance_to(SPUR.at) < 21.0:
+	if town.x > 165.0 and absf(town.y) < TOWN_WIDE + 6.0:
 		return false
 	for way: Vector2 in [Vector2(4.0, 0.0), Vector2(0.0, 4.0)]:
 		if absf(surface(at.x + way.x, at.y + way.y) - y) > 3.4:
 			return false
 	var r := at.length()
-	if r < 55.0 and top > 2.0 + 0.577 * (r - 18.0):
+	if r < 78.0 and top > 2.0 + 0.577 * (r - 41.0):
 		return false
 	var away := at.distance_to(SPOT)
 	var bearing := rad_to_deg((at - SPOT).angle())

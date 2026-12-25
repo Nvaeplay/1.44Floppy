@@ -43,6 +43,8 @@ const PULSE_RATE := 1.6             ## per second
 const LOW_MANA_NOTE := 1.4          ## the flash alone is too short to read
 const TOAST_WIDTH := 244.0
 const TOAST_LIFE := 3.2
+const PAGE_WIDTH := 330.0           ## of a toast long enough to read
+const PAGE_LIFE := 10.0
 const TOAST_FADE := 0.6
 const TOAST_GAP := 6.0
 const MAX_TOASTS := 4
@@ -64,7 +66,7 @@ const CONTROLS: Array[Array] = [
 const EXPEDITION_CONTROLS: Array[Array] = [
 	["B / ~", "Reveal", ANY], ["4", "Switch Spell", ANY],
 	["5 / Ctrl", "Arcane Shield", ANY], ["F (Hold)", "Siphon / Loot / Extract", ANY],
-	["N", "Music Style", ANY],
+	["N", "Music Style", ANY], ["F5-F8", "Outer Regions", ANY],
 ]
 
 var perspective := Perspective.DIORAMA
@@ -247,9 +249,11 @@ class Toast extends Panel:
 	var title: Label
 	var detail: Label
 	var age := 0.0
+	var life := TOAST_LIFE
 
 
-	func _init(first: Label, second: Label, box: StyleBoxFlat) -> void:
+	## A page has room for all of its detail, and takes longer to go.
+	func _init(first: Label, second: Label, box: StyleBoxFlat, is_page := false) -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title = first
 		detail = second
@@ -260,13 +264,21 @@ class Toast extends Panel:
 		for label: Label in [title, detail]:
 			label.clip_text = true
 			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			label.size = Vector2(TOAST_WIDTH - 22.0, 20)
+			label.size = Vector2((PAGE_WIDTH if is_page else TOAST_WIDTH) - 22.0, 20)
 			add_child(label)
+		if is_page:
+			life = PAGE_LIFE
+			detail.clip_text = false
+			detail.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			detail.size.y = detail.get_theme_font("font").get_multiline_string_size(detail.text, HORIZONTAL_ALIGNMENT_LEFT,
+				detail.size.x, detail.get_theme_font_size("font_size")).y + 6.0
+			size = Vector2(PAGE_WIDTH, detail.position.y + detail.size.y + 4.0)
 
 
 	func step(dt: float) -> void:
 		age += dt
-		modulate.a = clampf((TOAST_LIFE - age) / TOAST_FADE, 0.0, 1.0)
+		modulate.a = clampf((life - age) / TOAST_FADE, 0.0, 1.0)
 
 
 func _init() -> void:
@@ -344,10 +356,11 @@ func set_aiming(on: bool) -> void:
 
 
 ## The pocket the wizard is in and a line under it, such as "3 / 4 Regions Loaded". A new
-## name lights up; an empty one lets the banner fade away.
-func set_region(title: String, info: String) -> void:
+## name lights up; an empty one lets the banner fade away. A `subtitle`, such as the floor of
+## the castle, takes the place of that line.
+func set_region(title: String, info: String, subtitle := "") -> void:
 	if not title.is_empty():
-		banner_info.text = info
+		banner_info.text = info if subtitle.is_empty() else subtitle
 		if title != region:
 			banner_name.text = title.to_upper()
 			_fit_name()
@@ -411,7 +424,8 @@ func update_satchel_badge(used_slots: int, max_slots: int, weight: float, max_we
 	satchel_pill.add_theme_color_override("font_color", AMBER if is_full else IVORY)
 
 
-## What F would do here, from get_nearest_prompt() of the crystals or the loot. {} hides it.
+## What F would do here, from get_nearest_prompt() of the crystals or the loot, or of kind
+## "forage" or "lore" with a title and a `detail` to show under it. {} hides it.
 ## Danger only shows at the waystone, where it matters.
 func set_prompt(prompt: Dictionary, threat_nearby := false) -> void:
 	prompt_panel.visible = not prompt.is_empty() and not summary_panel.visible
@@ -428,6 +442,10 @@ func set_prompt(prompt: Dictionary, threat_nearby := false) -> void:
 			what = "Open " + (title if not title.is_empty() else "Loot Chest")
 		"waystone":
 			what = "Channel Waystone Extraction"
+		"forage":
+			what = "Pick " + title
+		"lore":
+			what = "Read " + title
 	var color: Color = prompt.get("color", CYAN)
 	var edge := color
 	var rarity: String = prompt.get("rarity", "")
@@ -448,17 +466,28 @@ func set_prompt(prompt: Dictionary, threat_nearby := false) -> void:
 		prompt_note.text = "THREAT NEARBY"
 	elif prompt.has("mana_left"):
 		prompt_note.text = "%d mana left" % ceili(prompt.mana_left)
+	else:
+		prompt_note.text = prompt.get("detail", "")
 	_paint_prompt()
 	_place_prompt()
 
 
 ## Four at most: a fifth pushes out the oldest.
 func push_toast(title: String, detail := "", color := CYAN) -> void:
+	_push(title, detail, color, false)
+
+
+## Something to read: the whole text, for long enough to get through it.
+func push_page(title: String, body: String, color := AMBER) -> void:
+	_push(title, body, color, true)
+
+
+func _push(title: String, detail: String, color: Color, is_page: bool) -> void:
 	var box := _make_box()
 	box.set_border_width_all(1)
 	box.border_width_left = 4
 	box.border_color = color
-	var toast := Toast.new(_make_label(title, 13, color.lerp(IVORY, 0.35)), _make_label(detail, 11, MUTED), box)
+	var toast := Toast.new(_make_label(title, 13, color.lerp(IVORY, 0.35)), _make_label(detail, 11, IVORY if is_page else MUTED), box, is_page)
 	add_child(toast)
 	toasts.append(toast)
 	if toasts.size() > MAX_TOASTS:
@@ -508,7 +537,7 @@ func _paint_prompt() -> void:
 func _step_toasts(dt: float) -> void:
 	for toast: Toast in toasts.duplicate():
 		toast.step(dt)
-		if toast.age >= TOAST_LIFE:
+		if toast.age >= toast.life:
 			toasts.erase(toast)
 			toast.queue_free()
 			_place_toasts()
@@ -554,11 +583,14 @@ func _place_prompt() -> void:
 
 ## Below the banner where the two would meet, level with it otherwise.
 func _place_toasts() -> void:
-	var at := Vector2(_view.x - MARGIN - TOAST_WIDTH, MARGIN)
+	var widest := TOAST_WIDTH
+	for toast in toasts:
+		widest = maxf(widest, toast.size.x)
+	var at := Vector2(_view.x - MARGIN - widest, MARGIN)
 	if at.x < banner.position.x + banner.size.x + MARGIN:
 		at.y += BANNER_SIZE.y + TOAST_GAP
 	for toast in toasts:
-		toast.position = at
+		toast.position = Vector2(_view.x - MARGIN - toast.size.x, at.y)
 		at.y += toast.size.y + TOAST_GAP
 
 

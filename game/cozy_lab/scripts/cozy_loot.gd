@@ -1,6 +1,6 @@
 extends Node3D
-## What there is to take, and the way out with it: one chest in every pocket and the
-## waystone that carries the wizard home.
+## What there is to take, and the way out with it: one chest in every pocket, more in the
+## castle and beyond when setup() is told of them, and the waystones that carry the wizard home.
 ##
 ## Knows the world only through the callables given to setup(). Keep this node at the origin,
 ## call spawn_expedition() for every run and step() once per tick. There are no lights here.
@@ -37,6 +37,39 @@ const CHESTS: Array[Dictionary] = [
 	{"id": "chest_cove", "region": "waystone_cove", "at": Vector2(-7.1, 7.9), "yaw": -24.0, "tier": "waystone_cove", "title": "Drowned Strongbox"},
 	{"id": "chest_sanctuary", "region": "sanctuary", "at": Vector2(14.2, 13.6), "yaw": -105.0, "tier": "sanctuary", "title": "Pilgrim's Chest"},
 ]
+## These join in when setup() is given the castle's chests. The two in the briar stand where the
+## scenery has its own, which the lab hides but nobody can walk through.
+const OUTER_CHESTS: Array[Dictionary] = [
+	{"id": "chest_fen", "region": "emerald_fen", "at": Vector2(34.4, 15.4), "yaw": -56.0, "tier": "emerald_fen", "title": "Herbalist's Coffer"},
+	{"id": "chest_highlands", "region": "oracle_highlands", "at": Vector2(7.0, -35.4), "yaw": 90.0, "tier": "oracle_highlands", "title": "Stargazer's Cache"},
+	{"id": "chest_briar", "region": "briar_deep", "at": Vector2(-34.6, -26.0), "yaw": 20.0, "tier": "briar_deep", "title": "Grotto Strongbox"},
+	{"id": "chest_briar_camp", "region": "briar_deep", "at": Vector2(-34.3, -2.1), "yaw": 120.0, "tier": "briar_deep", "title": "Raiders' Plunder"},
+	{"id": "chest_ruins", "region": "sunken_ruins", "at": Vector2(-15.0, 33.6), "yaw": 180.0, "tier": "sunken_ruins", "title": "Abbot's Chest"},
+]
+## What is in those and in the castle's: `sure` is always there, then `more` different finds
+## from the pool, each with its odds and the most that turn up together.
+const TABLES := {
+	"castle_f1_common": {"sure": [], "more": 3, "pool": {"pilgrim_bell": [3, 1], "ash_scroll": [4, 2], "moss_tonic": [4, 2],
+		"silverleaf_herb": [3, 2], "frag_miststone": [4, 3], "mana_phial": [2, 1], "river_charm": [1, 1]}},
+	"castle_f2_library": {"sure": ["oracle_codex_folio"], "more": 2, "pool": {"wax_grimoire": [4, 1], "lapis_scroll": [4, 1],
+		"starbloom_lily": [3, 2], "gloomroot_tuber": [3, 1], "mana_phial": [2, 2], "frag_aetherite": [2, 1]}},
+	"castle_f2_secret": {"sure": ["orchid_codex"], "more": 2, "pool": {"aether_fern": [4, 1], "void_prism": [3, 1],
+		"moonbone_idol": [3, 1], "frag_voidglass": [3, 2], "aether_focus": [2, 1]}},
+	"castle_f3_reliquary": {"sure": ["astral_ward_grimoire"], "more": 2, "pool": {"void_prism": [3, 1], "moonbone_idol": [3, 1],
+		"frag_voidglass": [3, 2], "frag_astral_heart": [1, 1]}},
+	"castle_f3_astrolabe": {"sure": ["sector_zero_astrolabe"], "more": 1, "pool": {"fractured_crown": [1, 1], "frag_astral_heart": [2, 1],
+		"void_prism": [4, 1], "aether_focus": [4, 1]}},
+	"emerald_fen": {"sure": [], "more": 3, "pool": {"moss_tonic": [4, 2], "silverleaf_herb": [4, 3], "duskberry_cluster": [4, 3],
+		"moonveil_shroom": [3, 2], "river_charm": [2, 1], "starbloom_lily": [1, 1]}},
+	"oracle_highlands": {"sure": [], "more": 3, "pool": {"ash_scroll": [3, 2], "wax_grimoire": [3, 1], "mana_phial": [3, 2],
+		"cobalt_mirror": [2, 1], "lapis_scroll": [2, 1], "aether_focus": [1, 1]}},
+	"briar_deep": {"sure": [], "more": 3, "pool": {"frag_verdant_shard": [4, 3], "moonveil_shroom": [3, 2], "river_charm": [3, 1],
+		"gloomroot_tuber": [2, 1], "cobalt_mirror": [2, 1], "moonbone_idol": [1, 1]}},
+	"sunken_ruins": {"sure": [], "more": 3, "pool": {"pilgrim_bell": [4, 2], "frag_miststone": [3, 3], "wax_grimoire": [3, 1],
+		"cobalt_mirror": [2, 1], "frag_aetherite": [2, 1], "fractured_crown": [1, 1]}},
+}
+const STOREY := 1.8                         ## a chest this far above or below is on another floor
+
 ## For running without an economy: crystal fragments only, each with its odds and the most
 ## that turn up together.
 const PLAIN_LOOT := {
@@ -53,12 +86,14 @@ signal extraction_completed
 
 var chests: Array[Chest] = []
 var bursts: Array[Crystals.Burst] = []
-var waystone_pos := Vector3.ZERO
+var waystone_pos := Vector3.ZERO    ## the nearest one; the cove's until another is
 var extraction_progress := 0.0
 var is_extracted := false           ## this run is over; the waystone is quiet until the next
 var expedition_seed := 0
 var reveal := 0.0
 
+var _extra_waystones: Array = []
+var _extra_chests: Array = []
 var _ground := Callable()
 var _economy: Object
 var _awake_ids: Array = []
@@ -79,6 +114,8 @@ class Chest extends Node3D:
 	var region := ""
 	var tier := ""
 	var title := ""
+	var is_guarded := false             ## the Oracles' own: taking from it is theft
+	var level := 0                      ## of the castle, or 0 outdoors
 	var items: Array[Dictionary] = []   ## {item_id, qty, rarity, value}; value is that of one
 	var rarity := "common"              ## of the best thing inside
 	var hold := 0.0                     ## 0..1 of the time F must be held
@@ -112,10 +149,16 @@ func _init() -> void:
 
 ## ground_fn(x, z) -> float. `economy` is the script cozy_economy.gd, or any object with
 ## roll_chest_loot(tier, rng) and get_item(item_id). Without one, chests hold fragments only.
-func setup(ground_fn: Callable, economy: Object = null) -> void:
+## `extra_waystones` are positions; the cove's own may be among them. `extra_chests` are the
+## castle's: {id, pos, floor, tier, protected, yaw in radians, label}. They stand exactly at
+## `pos`, and the outer regions' chests come with them.
+func setup(ground_fn: Callable, economy: Object = null, run_seed := 0, extra_waystones: Array = [], extra_chests: Array = []) -> void:
 	_ground = ground_fn
 	_economy = economy
-	waystone_pos = Vector3(WAYSTONE_AT.x, _ground.call(WAYSTONE_AT.x, WAYSTONE_AT.y), WAYSTONE_AT.y)
+	expedition_seed = run_seed
+	_extra_chests = extra_chests
+	waystone_pos = _cove_waystone()
+	_extra_waystones = extra_waystones.filter(func(at: Vector3) -> bool: return _gap(at, waystone_pos) > 1.0)
 	if not _ritual.is_empty():
 		return
 	for shape: Array in [["WizardRingLow", 1.10, 0.24, 18], ["WizardRingHigh", 0.86, 0.17, 14],
@@ -134,7 +177,14 @@ func setup(ground_fn: Callable, economy: Object = null) -> void:
 func spawn_expedition(run_seed: int) -> void:
 	clear()
 	expedition_seed = run_seed
-	for post in CHESTS:
+	var posts := CHESTS.duplicate()
+	if not _extra_chests.is_empty():
+		posts = posts.filter(func(post: Dictionary) -> bool: return not Crystals.CASTLE.has_point(post.at))
+		posts.append_array(OUTER_CHESTS)
+	for anchor: Dictionary in _extra_chests:
+		posts.append({"id": anchor.id, "region": Crystals.CASTLE_REGION, "pos": anchor.pos, "yaw": rad_to_deg(anchor.yaw),
+			"tier": anchor.tier, "title": anchor.label, "protected": anchor.protected, "floor": anchor.floor})
+	for post in posts:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([run_seed, post.id])
 		_place(post, rng)
@@ -154,6 +204,8 @@ func clear() -> void:
 	_must_let_go = false
 	extraction_progress = 0.0
 	is_extracted = false
+	if _ground.is_valid():
+		waystone_pos = _cove_waystone()
 	_ritual_shown = 0.0
 	for ring in _ritual:
 		ring.visible = false
@@ -166,14 +218,12 @@ func _place(post: Dictionary, rng: RandomNumberGenerator) -> void:
 	chest.region = post.region
 	chest.tier = post.tier
 	chest.title = post.title
-	chest.items = _roll(post.tier, rng)
+	chest.is_guarded = post.get("protected", false)
+	chest.level = post.get("floor", 0)
+	chest.items = _roll(post.id if TABLES.has(post.id) else post.tier, rng)
 	chest.rarity = _best(chest.items)
 	chest.rotation.y = deg_to_rad(post.yaw)
-	var low := INF
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
-		var foot := chest.basis * Vector3(corner.x * CHEST_FOOT.x, 0.0, corner.y * CHEST_FOOT.y)
-		low = minf(low, _ground.call(post.at.x + foot.x, post.at.y + foot.z))
-	chest.position = Vector3(post.at.x, low, post.at.y)
+	chest.position = post.pos if post.has("pos") else Vector3(post.at.x, _footing(chest, post.at), post.at.y)
 
 	var model := Mats.load_glb_with_materials(CHEST_MODEL, _paints)
 	var body := model.find_child("ChestBody", true, false) as MeshInstance3D
@@ -198,29 +248,58 @@ func _place(post: Dictionary, rng: RandomNumberGenerator) -> void:
 	chests.append(chest)
 
 
-## Every find as {item_id, qty, rarity, value}.
+## The lowest ground under a chest's corners.
+func _footing(chest: Chest, at: Vector2) -> float:
+	var low := INF
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
+		var foot := chest.basis * Vector3(corner.x * CHEST_FOOT.x, 0.0, corner.y * CHEST_FOOT.y)
+		low = minf(low, _ground.call(at.x + foot.x, at.y + foot.z))
+	return low
+
+
+## Every find as {item_id, qty, rarity, value}. `tier` names one of TABLES or the economy's own.
 func _roll(tier: String, rng: RandomNumberGenerator) -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
+	if _economy != null and TABLES.has(tier):
+		var table: Dictionary = TABLES[tier]
+		var left: Dictionary = table.pool.duplicate()
+		for item_id: String in table.sure:
+			items.append(_find(item_id, 1))
+		for i in table.more:
+			var item_id := _draw(left, rng)
+			items.append(_find(item_id, rng.randi_range(1, left[item_id][1])))
+			left.erase(item_id)
+		return items
 	if _economy != null:
 		for stack: Dictionary in _economy.call("roll_chest_loot", tier, rng):
-			var item: Dictionary = _economy.call("get_item", stack.item_id)
-			items.append({"item_id": stack.item_id, "qty": stack.qty, "rarity": item.rarity, "value": item.value})
+			items.append(_find(stack.item_id, stack.qty))
 		return items
-	var pool: Dictionary = PLAIN_LOOT[tier].duplicate()
+	var pool: Dictionary = PLAIN_LOOT.get(tier, PLAIN_LOOT.citadel).duplicate()
 	for i in 2:
-		var total := 0
-		for kind: String in pool:
-			total += pool[kind][0]
-		var pick := rng.randi_range(1, total)
-		for kind: String in pool:
-			pick -= pool[kind][0]
-			if pick <= 0:
-				var spec: Dictionary = Crystals.CRYSTALS[kind]
-				items.append({"item_id": spec.item_id, "qty": rng.randi_range(1, pool[kind][1]),
-					"rarity": spec.rarity, "value": spec.value})
-				pool.erase(kind)
-				break
+		var kind := _draw(pool, rng)
+		var spec: Dictionary = Crystals.CRYSTALS[kind]
+		items.append({"item_id": spec.item_id, "qty": rng.randi_range(1, pool[kind][1]),
+			"rarity": spec.rarity, "value": spec.value})
+		pool.erase(kind)
 	return items
+
+
+func _find(item_id: String, qty: int) -> Dictionary:
+	var item: Dictionary = _economy.call("get_item", item_id)
+	return {"item_id": item_id, "qty": qty, "rarity": item.rarity, "value": item.value}
+
+
+## One key of a pool of [odds, most].
+static func _draw(pool: Dictionary, rng: RandomNumberGenerator) -> String:
+	var total := 0
+	for key: String in pool:
+		total += pool[key][0]
+	var pick := rng.randi_range(1, total)
+	for key: String in pool:
+		pick -= pool[key][0]
+		if pick <= 0:
+			return key
+	return ""
 
 
 static func _best(items: Array[Dictionary]) -> String:
@@ -233,7 +312,8 @@ static func _best(items: Array[Dictionary]) -> String:
 # The tick
 
 ## `hold_interact` is whether F is held for a chest or the waystone, `interrupted` whether
-## the wizard was just hurt. `threats` holds positions or creatures; those asleep or down do
+## the wizard was just hurt. What was `opened` comes with its `title`, `pos`, `floor` and
+## whether it was `protected`. `threats` holds positions or creatures; those asleep or down do
 ## not count. on_event_fn(event, rarity, pos) hears chest_open and discover, and
 ## on_loot_fn(items, rarity, pos) gets what was inside: what does not fit is its to deal with.
 func step(dt: float, player_pos: Vector3, hold_interact: bool, interrupted: bool, threats: Array = [],
@@ -243,10 +323,13 @@ func step(dt: float, player_pos: Vector3, hold_interact: bool, interrupted: bool
 	elif interrupted:
 		_must_let_go = true
 	var held := hold_interact and not _must_let_go
+	if not _channeling:
+		waystone_pos = _nearest_waystone(player_pos)
 	var chest := _nearest_chest(player_pos)
 	var at_waystone := _is_at_waystone(player_pos)
 	# Once begun it stays with the same thing. Otherwise the nearer of the two answers.
-	if held and _opening != null and _opening.awake and _gap(_opening.position, player_pos) <= CHEST_REACH:
+	if held and _opening != null and _opening.awake and _gap(_opening.position, player_pos) <= CHEST_REACH \
+			and _is_level(_opening, player_pos):
 		chest = _opening
 		at_waystone = false
 	elif held and _channeling and at_waystone:
@@ -257,9 +340,12 @@ func step(dt: float, player_pos: Vector3, hold_interact: bool, interrupted: bool
 		else:
 			chest = null
 
-	var opened := _step_hold(dt, chest if held else null, on_event_fn)
+	var tried := chest if held else null
+	var opened := _step_hold(dt, tried, on_event_fn)
 	if opened != "":
 		_must_let_go = true
+	else:
+		tried = null
 	var done := _step_channel(dt, held and at_waystone)
 	if done:
 		_must_let_go = true
@@ -281,6 +367,10 @@ func step(dt: float, player_pos: Vector3, hold_interact: bool, interrupted: bool
 		"chest_id": _opening.chest_id if _opening != null else opened,
 		"chest_progress": _opening.hold if _opening != null else 0.0,
 		"opened": opened,
+		"title": tried.title if tried != null else "",
+		"pos": tried.position if tried != null else Vector3.ZERO,
+		"protected": tried != null and tried.is_guarded,
+		"floor": tried.level if tried != null else 0,
 		"is_channeling": _channeling,
 		"extraction_progress": extraction_progress,
 		"threat_nearby": _is_threatened(threats, player_pos),
@@ -368,14 +458,33 @@ func _nearest_chest(player_pos: Vector3) -> Chest:
 	var least := CHEST_REACH
 	for chest in chests:
 		var gap := _gap(chest.position, player_pos)
-		if chest.awake and not chest.looted and gap <= least:
+		if chest.awake and not chest.looted and gap <= least and _is_level(chest, player_pos):
 			best = chest
 			least = gap
 	return best
 
 
+## Only the castle has floors above one another.
+func _is_level(chest: Chest, player_pos: Vector3) -> bool:
+	return _extra_chests.is_empty() or absf(chest.position.y - player_pos.y) <= STOREY
+
+
+func _cove_waystone() -> Vector3:
+	return Vector3(WAYSTONE_AT.x, _ground.call(WAYSTONE_AT.x, WAYSTONE_AT.y), WAYSTONE_AT.y)
+
+
+func _nearest_waystone(player_pos: Vector3) -> Vector3:
+	var best := _cove_waystone()
+	for at: Vector3 in _extra_waystones:
+		if _gap(at, player_pos) < _gap(best, player_pos):
+			best = at
+	return best
+
+
+## Whoever stands at one of the others is in its region, so only the cove's can be asleep.
 func _is_at_waystone(player_pos: Vector3) -> bool:
-	return not is_extracted and _is_awake(WAYSTONE_REGION) and _gap(waystone_pos, player_pos) <= WAYSTONE_REACH
+	return not is_extracted and _gap(waystone_pos, player_pos) <= WAYSTONE_REACH \
+		and (_is_awake(WAYSTONE_REGION) or _extra_waystones.has(waystone_pos))
 
 
 static func _is_threatened(threats: Array, player_pos: Vector3) -> bool:

@@ -173,6 +173,13 @@ func can_sprint() -> bool:
 	return not exhausted and stamina > 0.0 and not is_defeated()
 
 
+## Returns how much came back. One who has run dry still has to catch their breath.
+func restore_stamina(amount: float) -> float:
+	var before := stamina
+	stamina = clampf(stamina + maxf(0.0, amount), 0.0, max_stamina)
+	return stamina - before
+
+
 func _step_stamina(dt: float, moving: bool) -> void:
 	exhaustion_timer = maxf(0.0, exhaustion_timer - dt)
 	if sprinting:

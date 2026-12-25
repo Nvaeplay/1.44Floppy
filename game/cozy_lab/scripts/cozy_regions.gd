@@ -1,6 +1,7 @@
 extends Node3D
 ## Builds the cozy world from CozyLayout: one shared basin of ground, water and stonework,
-## and four pockets of dressing that sleep while the wizard is deep in the far corner.
+## and eight regions of dressing, of which only the wizard's own and its neighbours are awake.
+## The castle on its level ground is CozyCastle's; nothing here stands inside it.
 ##
 ## Add it to the world's viewport at the origin and call build() once. Then call
 ## update_streaming() and step() every tick. Models, textures and shaders are the
@@ -36,12 +37,8 @@ const AMBER := Color("ffb040")
 const CYAN := Color("3fd0ff")
 const PHOSPHOR := Color("68ffae")
 
-## A new pocket must be this much nearer before it takes over.
+## A new region must be this much nearer before it takes over.
 const HOLD := 1.0
-## The far corner falls asleep once the wizard is this near the middle of a pocket, and
-## wakes again when they come this far out of it.
-const DEEP_IN := 8.0
-const DEEP_OUT := 9.0
 
 ## The first ones cast shadows and only serve hero lamps.
 const POOL_SIZE := 10
@@ -50,12 +47,15 @@ const LIGHT_FADE := 0.35
 const LIGHT_PICK_EVERY := 0.15
 const LIGHT_JUMP := 6.0
 
-const FIREFLIES := {"sanctuary": 16, "citadel": 10, "root_hollow": 22, "waystone_cove": 17}
-const MOTHS := 25
-const PETALS := 35
-const MIST_WATER := 13
-const MIST_COVE := 7
-## Bits past the stones and water where nothing should grow.
+const FIREFLIES := {"sanctuary": 16, "citadel": 10, "root_hollow": 22, "waystone_cove": 17,
+	"emerald_fen": 28, "oracle_highlands": 14, "briar_deep": 26, "sunken_ruins": 22}
+const MOTHS := 40
+const PETALS := 45
+const MIST_WATER := 20
+const MIST_LAND := 20
+## Where mist lies on dry ground.
+const MIST_BEDS: Array[Vector2] = [Vector2(-10.0, 12.0), Vector2(28.0, 17.0), Vector2(-14.0, 32.0), Vector2(-33.0, -18.0)]
+## Solids are found by squares this wide.
 const BUCKET := 4.0
 
 ## What bodies, bolts and the camera meet, per model at size 1:
@@ -76,21 +76,16 @@ const FOOTPRINTS := {
 	"pedestal_lantern": [[0.0, 0.0, 0.56, 0.0, -0.1, 2.6]],
 	"tree_hero": [[0.0, 0.0, 0.85, 0.0, -0.6, 3.0]],
 	"tree_small": [[0.0, 0.0, 0.38, 0.0, -0.4, 1.9]],
-	"citadel_keep": [[0.0, 0.0, 8.3, 10.0, -0.8, 20.0], [0.0, -0.6, 12.0, 4.4, -0.8, 14.0]],
-	"citadel_wall": [[0.0, 0.0, 8.0, 1.4, -0.8, 6.5]],
-	"citadel_tower": [[0.0, 0.0, 3.4, 0.0, -0.8, 12.5]],
-	# Two piers, and the vault one walks under.
-	"citadel_gatehouse": [[-5.45, 0.0, 2.55, 2.75, -0.8, 9.0], [5.45, 0.0, 2.55, 2.75, -0.8, 9.0],
-		[0.0, 0.0, 2.9, 2.75, 4.8, 9.0]],
+	"tree_jungle_hero": [[0.0, 0.0, 1.1, 0.0, -1.0, 7.0]],
+	"tree_jungle_med": [[0.0, 0.0, 0.6, 0.0, -0.9, 4.5]],
+	"tree_bog_cypress": [[0.0, 0.0, 0.8, 0.0, -1.2, 5.0]],
+	"crystal_node": [[0.0, 0.0, 0.65, 0.0, -0.2, 2.0]],
 }
 
 ## Where a model's lamps sit at size 1: place, colour, energy, reach, and whether it is a
 ## hero lamp worth a shadow.
 const LAMPS := {
 	"pedestal_lantern": [[Vector3(0.42, 1.30, 0.42), AMBER, 3.4, 7.0, true]],
-	"citadel_keep": [[Vector3(-1.7, 2.6, 10.0), AMBER, 1.8, 9.0], [Vector3(1.7, 2.6, 10.0), AMBER, 1.8, 9.0]],
-	"citadel_gatehouse": [[Vector3(-3.4, 3.5, 2.9), AMBER, 1.6, 9.0], [Vector3(3.4, 3.5, 2.9), AMBER, 1.6, 9.0],
-		[Vector3(-3.4, 3.5, -2.9), AMBER, 1.6, 9.0], [Vector3(3.4, 3.5, -2.9), AMBER, 1.6, 9.0]],
 	"outpost_shack": [[Vector3(0.0, 1.8, 2.15), AMBER, 2.1, 9.5, true]],
 	"roadside_shrine": [[Vector3(0.0, 1.8, 0.35), AMBER, 2.0, 8.0]],
 	"camp_brazier": [[Vector3(0.0, 1.2, 0.0), AMBER, 2.3, 9.0, true]],
@@ -99,6 +94,7 @@ const LAMPS := {
 	"waystone_gateway": [[Vector3(0.0, 1.8, 0.8), CYAN, 2.2, 10.0]],
 	"crystal_cluster": [[Vector3(0.0, 0.9, 0.0), CYAN, 1.5, 3.4]],
 	"crystal_cluster_alt": [[Vector3(0.0, 0.9, 0.0), CYAN, 1.5, 3.4]],
+	"crystal_node": [[Vector3(0.0, 1.3, 0.0), CYAN, 1.3, 6.5]],
 }
 ## The bridge's five lantern posts: metres along it, and which side.
 const BRIDGE_POSTS: Array[Vector2] = [Vector2(-3.55, -1.0), Vector2(-1.25, -1.0), Vector2(1.25, -1.0),
@@ -110,7 +106,7 @@ const DRESSING := {
 	"sanctuary": [
 		["pedestal_lantern", 9.8, 8.0, 200.0, 1.0],
 		["tree_hero", 4.6, 15.4, 40.0, 1.15],
-		["tree_small", 16.6, 10.6, 10.0, 1.2],
+		["tree_small", 15.3, 11.6, 10.0, 1.2],
 		["tree_small", 16.2, 15.4, 130.0, 1.3],
 		["tree_small", 9.0, 17.4, 250.0, 1.2],
 		["tree_small", 12.6, 16.8, 75.0, 1.0],
@@ -118,29 +114,46 @@ const DRESSING := {
 		["crystal_cluster_alt", 3.7, 12.6, 200.0, 1.1],
 		["crystal_cluster", 15.6, 13.2, 110.0, 1.2],
 		["ruin_wall", 13.2, 14.4, -38.0, 1.0],
-		["ruin_wall", 16.9, 7.9, 88.0, 0.8],
+		["ruin_wall", 18.3, 6.8, 88.0, 0.8],
 		["timber_fence", 6.8, 17.0, 12.0, 1.0],
 		["camp_lantern", 12.9, 10.7, 200.0, 0.9],
 		["camp_lantern", 4.9, 11.9, 150.0, 0.9],
-		["gnarled_root", 6.4, 14.9, 70.0, 0.9],
+		["gnarled_root", 8.8, 14.8, 70.0, 0.9],
+		# On the way south to the ruins.
+		["tree_hero", 11.6, 21.2, 20.0, 1.1],
+		["timber_fence", 7.9, 19.4, 60.0, 1.0],
+		["camp_lantern", 2.6, 23.8, 200.0, 0.9],
+		["camp_lantern", 12.4, 26.4, 170.0, 0.9],
+		["gnarled_root", 6.2, 24.8, 110.0, 1.1],
+		# This one keeps the town's lights out of the cove.
+		["tree_small", 7.2, 27.7, 160.0, 1.1],
+		# And this one out of the hollow.
+		["tree_small", 9.6, 1.3, 35.0, 1.1],
 	],
 	"citadel": [
-		["camp_brazier", 6.2, -12.5, 0.0, 1.0],
-		["camp_brazier", 12.7, -17.0, 60.0, 1.0],
+		["camp_brazier", 3.0, -11.8, 0.0, 1.0],
+		# Either side of the castle's south door.
+		["camp_brazier", 12.3, -11.45, 60.0, 1.0],
+		["camp_brazier", 17.7, -11.45, 0.0, 1.0],
+		# And of its east door.
+		["camp_brazier", 29.2, -15.6, 0.0, 1.0],
 		["roadside_shrine", 4.5, -12.2, 35.0, 1.0],
-		["loot_chest", 16.2, -15.4, -45.0, 1.0],
 		["ruin_wall", 4.6, -5.4, 80.0, 0.75],
 		["tree_small", 2.4, -15.2, 200.0, 1.15],
 		["tree_small", 1.1, -13.2, 80.0, 0.95],
-		["crystal_cluster", 17.0, -13.3, 0.0, 1.1],
 		["crystal_cluster_alt", 4.0, -13.8, 90.0, 1.0],
 		["camp_lantern", 8.5, -4.05, 180.0, 0.9],
 		["camp_lantern", 11.25, -5.1, 0.0, 0.9],
 		["camp_lantern", 9.4, -2.1, 180.0, 0.9],
+		["camp_lantern", 2.7, -21.4, 180.0, 0.9],
+		["camp_lantern", 29.2, -11.4, 0.0, 0.9],
+		["ruin_wall", 24.6, -8.4, 25.0, 0.9],
+		# This one keeps the town's lights out of the hollow.
+		["tree_small", 3.6, -1.2, 120.0, 1.2],
 	],
 	"root_hollow": [
 		["tree_hero", -14.4, -12.4, 20.0, 1.35],
-		["tree_hero", -15.2, -4.8, 150.0, 1.1],
+		["tree_hero", -15.3, -3.6, 150.0, 1.1],
 		["tree_small", -5.0, -13.4, 60.0, 1.2],
 		["tree_small", -10.4, -16.0, 10.0, 1.25],
 		["tree_small", -4.9, -3.4, 210.0, 1.2],
@@ -150,15 +163,21 @@ const DRESSING := {
 		["gnarled_root", -6.5, -7.1, -24.0, 1.25],
 		["gnarled_root", -6.2, -5.1, 75.0, 1.15],
 		["gnarled_root", -12.2, -12.9, 30.0, 1.3],
-		["ruin_wall", -13.9, -8.3, 78.0, 1.0],
+		["ruin_wall", -13.9, -9.9, 78.0, 1.0],
 		["ruin_wall", -7.6, -13.4, -14.0, 0.9],
-		["timber_fence", -12.9, -4.0, 95.0, 1.0],
+		["timber_fence", -12.8, -3.1, 95.0, 1.0],
 		["timber_fence", -8.7, -3.7, 80.0, 0.9],
-		["camp_brazier", -11.9, -6.9, 0.0, 0.95],
+		["camp_brazier", -12.3, -8.2, 0.0, 0.95],
 		["camp_lantern", -5.2, -11.6, 190.0, 0.9],
 		["camp_lantern", -8.6, -0.1, 180.0, 0.9],
 		["crystal_cluster", -16.6, -8.8, 40.0, 1.3],
 		["crystal_cluster_alt", -4.4, -6.6, 160.0, 1.0],
+		# Out by the west gate, and north toward the moor.
+		["camp_lantern", -17.8, -5.4, 180.0, 0.9],
+		["ruin_wall", -17.4, -10.8, -40.0, 0.8],
+		["gnarled_root", -18.2, -13.0, 60.0, 1.2],
+		["gnarled_root", -10.6, -26.6, 15.0, 1.4],
+		["ruin_wall", -8.4, -28.6, 10.0, 0.9],
 	],
 	"waystone_cove": [
 		["waystone_gateway", -13.6, 14.2, 139.0, 0.95],
@@ -168,45 +187,169 @@ const DRESSING := {
 		["tree_small", -6.0, 5.2, 40.0, 1.25],
 		["tree_small", -16.9, 3.7, 190.0, 1.15],
 		["tree_small", -17.2, 9.4, 320.0, 1.2],
-		["tree_small", -10.4, 17.4, 90.0, 1.1],
+		["tree_small", -9.8, 17.7, 90.0, 1.1],
 		["timber_fence", -8.0, 4.3, 82.0, 0.9],
 		["timber_fence", -12.3, 3.4, 78.0, 1.0],
 		["timber_fence", -7.2, 12.5, -20.0, 0.9],
-		["ruin_wall", -11.5, 16.9, 8.0, 0.8],
+		["ruin_wall", -14.4, 17.3, 58.0, 0.8],
 		["crystal_cluster", -16.4, 13.6, 0.0, 1.2],
 		["crystal_cluster_alt", -5.0, 8.4, 70.0, 0.95],
 		["camp_lantern", -4.4, 9.1, 0.0, 0.9],
-		["camp_lantern", -9.3, 16.6, 20.0, 0.9],
+		["camp_lantern", -9.6, 16.5, 20.0, 0.9],
+		# Boulders and a lantern on the ways south, and the edge of the western wood.
+		["cliff_boulder", -4.4, 19.4, 100.0, 0.45],
+		["cliff_boulder", -10.3, 19.7, 20.0, 0.42],
+		["camp_lantern", -27.4, 7.6, 0.0, 0.9],
+		["timber_fence", -26.5, 11.5, 85.0, 1.0],
+		["gnarled_root", -31.8, 9.4, 80.0, 1.3],
+	],
+	"emerald_fen": [
+		# The herbalist's cottage and garden.
+		["outpost_shack", 36.8, 17.6, 236.0, 1.0],
+		["timber_fence", 32.6, 18.8, 70.0, 1.0],
+		["timber_fence", 36.4, 21.8, 5.0, 1.0],
+		["timber_fence", 37.4, 12.6, -20.0, 1.0],
+		["roadside_shrine", 33.4, 10.8, 278.0, 1.0],
+		["camp_lantern", 28.9, 8.3, 0.0, 0.9],
+		["camp_lantern", 33.5, 13.4, 200.0, 0.9],
+		["camp_lantern", 26.8, 17.4, 0.0, 0.9],
+		["camp_lantern", 19.4, 12.3, 180.0, 0.9],
+		["camp_lantern", 28.0, 25.4, 40.0, 0.9],
+		["camp_lantern", 30.0, -1.8, 0.0, 0.9],
+		["gnarled_root", 26.4, 20.4, 60.0, 1.2],
+		["gnarled_root", 32.4, 22.6, 140.0, 1.4],
+		["gnarled_root", 21.4, 14.2, 100.0, 1.2],
+		["tree_jungle_med", 38.2, 8.8, 40.0, 1.0],
+		["tree_jungle_med", 27.4, -4.4, 200.0, 1.0],
+		["tree_bog_cypress", 20.2, 17.8, 80.0, 0.95],
+		["tree_bog_cypress", 23.2, 34.6, 10.0, 1.0],
+	],
+	"oracle_highlands": [
+		["waystone_gateway", 26.0, -35.0, 279.0, 0.95],
+		["camp_brazier", 23.6, -37.8, 0.0, 1.0],
+		["camp_brazier", 27.6, -38.0, 90.0, 1.0],
+		# The standing stones.
+		["ruin_wall", 8.49, -32.34, 26.0, 0.5],
+		["ruin_wall", 6.24, -32.09, -13.0, 0.5],
+		["ruin_wall", 4.06, -37.10, -120.0, 0.5],
+		["ruin_wall", 5.62, -38.50, -156.0, 0.5],
+		["ruin_wall", 7.71, -38.73, -192.0, 0.5],
+		["ruin_wall", 9.53, -37.68, -228.0, 0.5],
+		["camp_brazier", 4.0, -30.8, 0.0, 0.9],
+		["crystal_node", 1.6, -37.0, 20.0, 1.0],
+		# Round the warp and the castle's north door.
+		["camp_brazier", 13.4, -36.6, 30.0, 1.0],
+		["camp_brazier", 19.0, -36.6, 60.0, 1.0],
+		["crystal_node", 16.2, -38.4, 100.0, 1.0],
+		["crystal_node", 31.0, -37.0, 60.0, 1.1],
+		["crystal_node", 24.0, -30.6, 200.0, 0.9],
+		["cliff_boulder", 12.2, -39.0, 40.0, 0.4],
+		["cliff_boulder", 36.6, -32.0, 110.0, 0.6],
+		["cliff_boulder", -0.8, -28.6, 70.0, 0.6],
+		["tree_small", 8.5, -30.7, 40.0, 1.1],
+		["tree_small", 29.6, -29.6, 140.0, 1.2],
+		["tree_small", 20.8, -38.8, 250.0, 1.1],
+		["camp_lantern", -4.6, -29.9, 180.0, 0.9],
+		["camp_lantern", 35.4, -20.1, 0.0, 0.9],
+		["camp_brazier", 29.2, -20.4, 0.0, 1.0],
+		["roadside_shrine", 32.6, -28.2, 230.0, 1.0],
+	],
+	"briar_deep": [
+		# The goblins' camp, in what was somebody's house.
+		["outpost_shack", -35.5, -5.4, 90.0, 1.0],
+		["camp_brazier", -33.8, -9.0, 0.0, 1.0],
+		["loot_chest", -34.3, -2.1, 120.0, 1.0],
+		["timber_fence", -35.8, -11.2, 10.0, 1.0],
+		["timber_fence", -36.4, -0.2, -8.0, 1.0],
+		["timber_fence", -29.1, -6.6, 92.0, 1.0],
+		["timber_fence", -28.9, -2.8, 80.0, 1.0],
+		["ruin_wall", -38.4, -7.6, 88.0, 0.7],
+		["ruin_wall", -24.3, -7.7, 20.0, 0.9],
+		["ruin_wall", -23.4, -18.8, 100.0, 0.9],
+		# The grotto under the roots.
+		["crystal_node", -36.9, -23.2, 30.0, 0.8],
+		["gnarled_root", -36.6, -25.7, 45.0, 1.2],
+		["loot_chest", -34.6, -26.0, 20.0, 1.0],
+		["tree_jungle_hero", -37.0, -14.4, 20.0, 1.0],
+		["tree_jungle_hero", -34.0, -17.4, 130.0, 0.9],
+		["tree_jungle_hero", -22.6, -21.9, 200.0, 0.9],
+		["tree_jungle_hero", -37.4, 3.6, 70.0, 0.95],
+		["tree_jungle_hero", -26.0, 0.2, 300.0, 0.9],
+		["tree_jungle_hero", -33.0, -33.4, 160.0, 0.8],
+		["gnarled_root", -27.5, -9.8, 40.0, 1.2],
+		["gnarled_root", -25.0, -29.0, -30.0, 1.4],
+		["camp_lantern", -25.2, -14.4, 0.0, 0.9],
+		["camp_lantern", -30.0, -23.2, 0.0, 0.9],
+		["camp_lantern", -17.8, -32.4, 90.0, 0.9],
+	],
+	"sunken_ruins": [
+		# The abbey's nave, open to the north.
+		["ruin_wall", -19.4, 31.8, 90.0, 0.75],
+		["ruin_wall", -19.4, 35.3, 90.0, 0.75],
+		["ruin_wall", -10.7, 33.2, 90.0, 0.75],
+		["ruin_wall", -10.7, 36.6, 90.0, 0.75],
+		["ruin_wall", -15.0, 37.3, 0.0, 0.9],
+		["ruin_wall", -19.8, 28.4, -30.0, 0.7],
+		["roadside_shrine", -15.0, 35.9, 180.0, 1.0],
+		["roadside_shrine", -8.0, 32.6, 180.0, 1.0],
+		["camp_brazier", -17.4, 31.0, 0.0, 1.0],
+		["camp_brazier", -12.4, 31.4, 40.0, 1.0],
+		["camp_brazier", 5.4, 31.5, 0.0, 1.0],
+		["crystal_node", -17.7, 36.0, 50.0, 0.7],
+		["camp_lantern", -5.4, 31.3, 180.0, 0.9],
+		["camp_lantern", -12.3, 25.0, 0.0, 0.9],
+		["camp_lantern", -15.0, 19.6, 180.0, 0.9],
+		["camp_lantern", -23.4, 25.2, 0.0, 0.9],
+		# These shut the hidden way off from the river.
+		["cliff_boulder", -3.7, 25.3, 80.0, 0.42],
+		["cliff_boulder", -8.5, 27.9, 30.0, 0.26],
+		["tree_bog_cypress", -23.6, 32.8, 40.0, 1.0],
+		["tree_bog_cypress", -7.4, 36.6, 120.0, 0.95],
+		["tree_bog_cypress", -18.4, 21.6, 210.0, 0.95],
+		["tree_bog_cypress", 4.6, 36.8, 300.0, 0.95],
+		["tree_hero", 9.4, 35.0, 80.0, 1.2],
+		["gnarled_root", -24.6, 28.6, 20.0, 1.3],
 	],
 }
-## The citadel at its true size, never a model of one: piece, place, degrees from south
-## toward east. The gatehouse is the way from the terrace into the court behind it, walled
-## in by the cliff, and the keep stands on the spur above. It never sleeps, being in view
-## from everywhere.
-const FORTRESS: Array[Array] = [
-	["citadel_gatehouse", Vector3(11.3, 1.98, -12.3), -45.0],
-	["citadel_tower", Vector3(6.4, 2.3, -19.6), -20.0],
-	["citadel_tower", Vector3(19.6, 2.0, -6.4), -70.0],
-	["citadel_wall", Vector3(14.0, 4.4, -20.6), 0.0],
-	["citadel_wall", Vector3(20.6, 4.4, -14.0), -90.0],
-	["citadel_keep", Vector3(24.4, 5.0, -24.4), -45.0],
-]
-## The gate's passage and the court are levelled: middle, turn, half width and depth, height.
-const COURT := {"at": Vector2(12.3, -13.3), "yaw": -45.0, "half": Vector2(4.4, 5.4), "y": 2.0}
-const COURT_FADE := 1.2
+## Two roots grown up and over the way to the grotto: x, z, degrees from south toward east, size.
+const ROOT_ARCHES := {"briar_deep": [[-33.6, -22.6, 45.0, 1.5], [-30.9, -19.6, 41.0, 1.35]]}
+## The castle, and the ramp down from its north door. Nothing is set down or grows here.
+const CASTLE := Rect2(8.0, -28.0, 20.0, 16.0)
+const CASTLE_RAMP := Rect2(15.8, -33.9, 4.4, 6.0)
 ## The lookout over the valley: a step up from the terrace, behind the outer parapet. `foot`
 ## is where its steps begin.
-const LOOKOUT := {"west": 9.0, "east": 11.5, "south": -3.5, "north": -5.25, "foot": -6.75, "low": 2.0, "high": 2.9}
+const LOOKOUT := {"west": 9.0, "east": 11.5, "south": -3.5, "north": -5.5, "foot": -7.0, "low": 2.0, "high": 2.9}
 ## Where one stands to take in the view.
 const LOOKOUT_SPOT := Vector3(10.25, 2.9, -4.2)
+## And where the fen's far hillock looks down on the lake.
+const LAKE_SPOT := Vector3(36.0, 1.4, 27.0)
 
-## Undergrowth: how many of each, tucked against what stands there.
+## What grows: how many of each. Undergrowth is tucked against what stands there, reeds
+## line the banks, and trees keep to the lands outside the old pockets.
 const GROWTH := {
-	"sanctuary": {"fern_clump": 16, "shroom_cluster": 6},
-	"citadel": {"fern_clump": 10, "shroom_cluster": 3},
-	"root_hollow": {"fern_clump": 34, "shroom_cluster": 15},
-	"waystone_cove": {"fern_clump": 12, "shroom_cluster": 9, "bog_reeds": 18},
+	"sanctuary": {"tree_small": 5, "tree_jungle_med": 4, "fern_clump": 48, "shroom_cluster": 16, "bog_reeds": 12},
+	"citadel": {"tree_small": 7, "fern_clump": 34, "shroom_cluster": 8},
+	"root_hollow": {"tree_jungle_med": 8, "tree_small": 3, "fern_clump": 64, "shroom_cluster": 28},
+	"waystone_cove": {"tree_jungle_med": 7, "tree_small": 3, "fern_clump": 48, "shroom_cluster": 20, "bog_reeds": 26},
+	"emerald_fen": {"tree_jungle_med": 13, "tree_bog_cypress": 4, "fern_clump": 70, "shroom_cluster": 22, "bog_reeds": 46},
+	"oracle_highlands": {"tree_small": 9, "cliff_boulder": 2, "fern_clump": 32, "shroom_cluster": 5},
+	"briar_deep": {"tree_jungle_hero": 4, "tree_jungle_med": 20, "fern_clump": 84, "shroom_cluster": 34},
+	"sunken_ruins": {"tree_bog_cypress": 7, "tree_jungle_med": 8, "tree_small": 3, "fern_clump": 60, "shroom_cluster": 20,
+		"bog_reeds": 22},
 }
+## Least and most size of what grows, where it is not the common one.
+const SIZES := {"tree_small": Vector2(0.95, 1.35), "tree_jungle_med": Vector2(0.75, 1.1), "tree_jungle_hero": Vector2(0.75, 0.95),
+	"tree_bog_cypress": Vector2(0.75, 1.05), "cliff_boulder": Vector2(0.25, 0.45)}
+const COMMON_SIZE := Vector2(0.75, 1.15)
+## Half the width of a tree's crown, and its height.
+const CROWNS := {"tree_small": Vector2(1.7, 3.7), "tree_jungle_med": Vector2(3.2, 8.5), "tree_jungle_hero": Vector2(5.4, 14.5),
+	"tree_bog_cypress": Vector2(2.9, 10.4)}
+## How far from a region's middle things grow, and where the old pockets end.
+const GROWTH_REACH := 25.0
+const OLD_POCKETS := 18.0
+## No tree may stand in the two great views from the lookout: bearings from and to, in
+## degrees from east toward south, and how the line of sight climbs for every metre.
+const VIEWS: Array[Vector3] = [Vector3(34.0, 64.0, -0.05), Vector3(-146.0, -131.0, 0.17)]
 
 ## What CozyCrystals and CozyLoot draw for themselves once an expedition is on.
 const INTERACTIVE: Array[String] = ["crystal_cluster", "crystal_cluster_alt", "loot_chest"]
@@ -226,7 +369,6 @@ var reveal_materials: Array[ShaderMaterial] = []
 var region_roots := {}                  ## id -> Node3D
 var light_pool: Array[OmniLight3D] = []
 var chests := {}                        ## region id -> Vector3
-var fortress: Array[Piece] = []
 var missing_models: Array[String] = []
 
 var _built := false
@@ -237,7 +379,6 @@ var _water: Node3D
 var _shared_body: StaticBody3D
 var _bodies := {}                       ## region id -> StaticBody3D
 var _current := ""
-var _deep := false
 var _active: Array[String] = []
 
 var _models := {}                       ## name -> Array of parts
@@ -260,13 +401,15 @@ var _pick_wait := 0.0
 var _focus := Vector3(INF, 0.0, 0.0)
 var _light_focus := Vector3(INF, 0.0, 0.0)
 
-var _halo: MeshInstance3D
+var _halos: Array[MeshInstance3D] = []
 var _pulses := {}                       ## "halo", "circuit", "veil" -> [material, energy]
 var _swarms := {}                       ## kind -> Swarm
 
 var _placed := 0
 var _triangles := 0
+var trees: Array[Array] = []            ## model, spot and size of each one set down or grown
 var _colliders := 0
+var _worn := PackedFloat32Array()        ## road weight on the ground's own grid
 
 
 ## Something one cannot walk through. `hz` of 0 makes it round.
@@ -288,36 +431,6 @@ class Solid:
 		var out_x := maxf(absf(dx * turn.x - dz * turn.y) - hx, 0.0)
 		var out_z := maxf(absf(dx * turn.y + dz * turn.x) - hz, 0.0)
 		return out_x * out_x + out_z * out_z < maxf(radius * radius, 1e-9)
-
-
-## A piece of the citadel, which steps aside when the diorama looks through it.
-class Piece:
-	const SLACK := 0.6
-	var kind: String
-	var place: Transform3D
-	var solids: Array[Solid] = []
-	var nodes: Array[GeometryInstance3D] = []
-	var glows: Array[GeometryInstance3D] = []  ## these cast no shadow
-	var is_aside := false
-
-	## Does this line pass through it? One already aside is slower to come back.
-	func blocks(from: Vector3, way: Vector3) -> bool:
-		for solid in solids:
-			var turn := Basis(Vector3.UP, solid.yaw)
-			var half := Vector3(solid.hx, (solid.high - solid.low) * 0.5, solid.hz if solid.hz > 0.0 else solid.hx)
-			var at := (from - Vector3(solid.x, (solid.low + solid.high) * 0.5, solid.z)) * turn
-			var box := AABB(-half, half * 2.0).grow(SLACK if is_aside else SLACK * 0.4)
-			if box.has_point(at) or box.intersects_ray(at, way * turn) != null:
-				return true
-		return false
-
-	func step_aside(aside: bool) -> void:
-		is_aside = aside
-		for node in nodes:
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if aside \
-				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for node in glows:
-			node.visible = not aside
 
 
 class Lamp:
@@ -360,7 +473,6 @@ func build() -> void:
 		_bodies[region.id] = _body("Body", root)
 
 	_build_ground()
-	_raise_fortress()
 	_build_decks()
 	_build_stonework()
 	_build_water()
@@ -388,17 +500,17 @@ func update_streaming(focus_pos: Vector3, _dt: float) -> void:
 	if at.distance_to(nearest.center) < at.distance_to(here.center) - HOLD:
 		_current = nearest.id
 		here = nearest
-	_deep = at.distance_to(here.center) < (DEEP_OUT if _deep else DEEP_IN)
 
+	# Neighbours see each other, whichever of the two names the other.
 	var wanted: Array[String] = []
 	for region in Layout.REGIONS:
-		if load_all or not _deep or region.id == _current or here.neighbors.has(region.id):
+		if load_all or region.id == _current or here.neighbors.has(region.id) or region.neighbors.has(_current):
 			wanted.append(region.id)
 	if wanted != _active:
 		_activate(wanted)
 
 
-## True keeps all four pockets awake for the full vista.
+## True keeps all eight regions awake for the full vista.
 func set_load_all(enabled: bool) -> void:
 	load_all = enabled
 	if _built:
@@ -444,7 +556,6 @@ func step(dt: float) -> void:
 		m.set_shader_parameter("clock", _clock)
 	_update_lights(dt)
 	_glow_waystone()
-	_clear_the_view()
 	for swarm: Swarm in _swarms.values():
 		for k in swarm.members.size():
 			if _is_awake(swarm.homes[k]):
@@ -519,7 +630,6 @@ func get_stats() -> Dictionary:
 		"models": _models.size(),
 		"missing_models": missing_models.size(),
 		"placed": _placed,
-		"fortress": fortress.size(),
 		"draw_nodes": find_children("*", "GeometryInstance3D", true, false).size(),
 		"triangles": _triangles,
 		"materials": reveal_materials.size() + _plain_paints.size(),
@@ -540,6 +650,16 @@ func lamp_positions() -> Array[Vector3]:
 	var found: Array[Vector3] = []
 	for lamp in _lamps:
 		found.append(lamp.at)
+	return found
+
+
+## Where the gateways out of the world stand, the cove's first.
+func get_waystone_positions() -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for region in Layout.REGIONS:
+		for piece: Array in DRESSING[region.id]:
+			if piece[0] == "waystone_gateway":
+				found.append(Vector3(piece[1], Layout.get_ground_height(piece[1], piece[2]), piece[2]))
 	return found
 
 
@@ -721,12 +841,15 @@ static func _triangles_in(mesh: Mesh) -> int:
 
 func _dress(id: String) -> void:
 	var batch := {}                     # model -> Array of Transform3D
+	var first := _solids.size()
 	for piece: Array in DRESSING[id]:
 		_set_down(batch, id, piece[0], Vector2(piece[1], piece[2]), deg_to_rad(piece[3]), piece[4])
+	for arch: Array in ROOT_ARCHES.get(id, []):
+		_raise_arch(batch, id, Vector2(arch[0], arch[1]), deg_to_rad(arch[2]), arch[3])
 	_ring_with_boulders(batch, id)
 	for kind: String in GROWTH[id]:
 		for k in GROWTH[id][kind]:
-			_grow(batch, id, kind)
+			_grow(batch, id, kind, first)
 	for kind: String in batch:
 		_draw_batch(region_roots[id], kind, batch[kind])
 
@@ -741,6 +864,24 @@ func _set_down(batch: Dictionary, id: String, kind: String, at: Vector2, yaw: fl
 		var p := at + Vector2.from_angle(k * TAU / 8.0) * reach
 		y = minf(y, Layout.terrain_height(p.x, p.y))
 	_stand(batch, id, kind, Transform3D(Basis(Vector3.UP, yaw) * size, Vector3(at.x, y, at.y)))
+	if kind.begins_with("tree_"):
+		trees.append([kind, at, size])
+
+
+## Two roots on end that lean together, and a third laid over them.
+func _raise_arch(batch: Dictionary, id: String, at: Vector2, yaw: float, size: float) -> void:
+	const SPAN := 2.1
+	const HEAD := 3.0
+	var home := Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, Layout.terrain_height(at.x, at.y), at.y))
+	if not batch.has("gnarled_root"):
+		batch["gnarled_root"] = []
+	for side: float in [-1.0, 1.0]:
+		var lean := Basis(Vector3.BACK, PI * 0.5 + side * 0.16) * size
+		batch["gnarled_root"].append(home * Transform3D(lean, Vector3(side * SPAN, HEAD * 0.45, 0.0)))
+		_add_solid(id, home, [side * SPAN, 0.0, 0.5, 0.0, -0.6, HEAD - 0.1])
+	batch["gnarled_root"].append(home * Transform3D(Basis.IDENTITY * size * 1.2, Vector3(0.0, HEAD, 0.0)))
+	_add_solid(id, home, [0.0, 0.0, SPAN, 0.4, HEAD, HEAD + 0.6 * size])
+	_placed += 3
 
 
 ## Notes a model's place and gives it its footprint, colliders and lamps.
@@ -813,7 +954,8 @@ func _draw_batch(parent: Node3D, kind: String, places: Array) -> void:
 		_triangles += part.triangles * places.size()
 		var node: GeometryInstance3D
 		if kind == "waystone_gateway" and part.title.contains("Glow"):
-			_hang_glow(parent, part, places[0])
+			for place: Transform3D in places:
+				_hang_glow(parent, part, place)
 			continue
 		if places.size() == 1:
 			var one := MeshInstance3D.new()
@@ -862,14 +1004,14 @@ func _hang_glow(parent: Node3D, part: Part, place: Transform3D) -> void:
 	var front := _group("WaystoneFront", parent)
 	front.transform = place * part.xf
 	_show(front, "WaystoneGlow", still, null, false)
-	_halo = _show(front, "WaystoneHalo", ring, null, false)
-	_halo.position = hub
+	var halo := _show(front, "WaystoneHalo", ring, null, false)
+	halo.position = hub
+	_halos.append(halo)
 
 
 func _glow_waystone() -> void:
-	if _halo == null:
-		return
-	_halo.rotation.z = fposmod(_clock * 0.45, TAU)
+	for halo in _halos:
+		halo.rotation.z = fposmod(_clock * 0.45, TAU)
 	var beat := 0.5 + 0.5 * sin(_clock * 1.4)
 	var shares := {
 		"circuit": lerpf(0.9 + 0.1 * beat, 1.7 + 0.3 * beat, reveal),
@@ -883,46 +1025,93 @@ func _glow_waystone() -> void:
 ## Broken rock along the foot of the rim, heavy in the north and west and low where the
 ## camera looks in.
 func _ring_with_boulders(batch: Dictionary, id: String) -> void:
-	const COUNT := 34
+	const COUNT := 84
 	for k in COUNT:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = SEED + k * 97
 		var way := Vector2.from_angle((k + rng.randf_range(-0.25, 0.25)) * TAU / COUNT)
-		var at := way * 12.0
-		while Layout.edge_distance(at.x, at.y) > 2.1:
+		var at := way * 34.0
+		while Layout.edge_distance(at.x, at.y) > 1.8:
 			at += way * 0.1
 		if Layout.get_region_at(at.x, at.y).id != id:
 			continue
-		var is_low := at.x > 14.0 and at.y > -6.0 or at.y > 14.0
-		var size := rng.randf_range(0.30, 0.42) if is_low else rng.randf_range(0.55, 0.85)
-		if _shore(at.x, at.y) < 2.4 * size + 0.5 or _near_solid(at, 2.0 * size):
+		var is_low := at.x > 30.0 and at.y > -6.0 or at.y > 30.0
+		var size := rng.randf_range(0.32, 0.48) if is_low else rng.randf_range(0.65, 1.0)
+		if _shore(at.x, at.y) < 2.4 * size + 0.5 or _near_solid(at, 2.0 * size) or _road_gap(at) < 2.2 * size + 0.4:
 			continue
 		_set_down(batch, id, "cliff_boulder", at, rng.randf_range(0.0, TAU), size)
 
 
-## Tucks one plant in beside something that stands in the pocket, or reeds along the bank.
-func _grow(batch: Dictionary, id: String, kind: String) -> void:
+## Plants one thing: undergrowth beside something that stands in the region, reeds along a
+## bank, or a tree with room to spread. `first` is where the region's own solids begin.
+func _grow(batch: Dictionary, id: String, kind: String, first: int) -> void:
 	var region := Layout.get_region(id)
 	var is_reed := kind == "bog_reeds"
-	for turn in 1500:
-		var at: Vector2 = region.center + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * 10.5 * sqrt(_rng.randf())
-		if not is_reed and _rng.randf() < 0.75:
-			var beside := _solids[_rng.randi() % _solids.size()]
+	var sizes: Vector2 = SIZES.get(kind, COMMON_SIZE)
+	var trunk: float = FOOTPRINTS[kind][0][2] if FOOTPRINTS.has(kind) else 0.0
+	for turn in 3000:
+		var size := _rng.randf_range(sizes.x, sizes.y)
+		var at: Vector2 = region.center + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * GROWTH_REACH * sqrt(_rng.randf())
+		if is_reed:
+			at = _some_bank()
+		elif trunk == 0.0 and _rng.randf() < 0.75:
+			var beside := _solids[_rng.randi_range(first, _solids.size() - 1)]
 			at = Vector2(beside.x, beside.z) + Vector2.from_angle(_rng.randf_range(0.0, TAU)) \
 				* (maxf(beside.hx, beside.hz) + _rng.randf_range(0.4, 1.3))
-		if Layout.get_region_at(at.x, at.y).id != id or Layout.edge_distance(at.x, at.y) < 2.2:
+		if Layout.get_region_at(at.x, at.y).id != id or Layout.edge_distance(at.x, at.y) < (3.0 if trunk > 0.0 else 2.2):
 			continue
-		if Layout.road_weight(at.x, at.y) > 0.05 or Layout.slope_at(at.x, at.y) > (1.7 if is_reed else 0.8):
+		if Layout.slope_at(at.x, at.y) > (1.7 if is_reed else 0.8) or CASTLE_RAMP.grow(0.4 + trunk).has_point(at):
 			continue
-		# Reeds stand with their feet in the shallows, the rest keeps back from the bank.
-		var shore := _shore(at.x, at.y)
-		if (shore < -0.25 or shore > 0.45) if is_reed else shore < 0.95:
-			continue
-		if _near_deck(at, 0.5) or _near_solid(at, 0.4) or _on_plaza(at, 0.3):
-			continue
-		_set_down(batch, id, kind, at, _rng.randf_range(0.0, TAU), _rng.randf_range(0.75, 1.15))
+		if trunk > 0.0:
+			var crown: Vector2 = CROWNS.get(kind, Vector2.ZERO) * size
+			if maxf(absf(at.x), absf(at.y)) < OLD_POCKETS or at.distance_to(region.center) < 2.5 or CASTLE.grow(maxf(crown.x, trunk * size) + 0.6).has_point(at):
+				continue
+			if _road_gap(at) < trunk * size + 0.5 or _shore(at.x, at.y) < trunk * size + 0.6 or _near_deck(at, 1.5):
+				continue
+			if _near_solid(at, trunk * size + 1.5) or _on_plaza(at, 1.5) \
+					or crown.y > 0.0 and _is_in_view(at, Layout.terrain_height(at.x, at.y) + crown.y, crown.x):
+				continue
+		else:
+			# Reeds stand with their feet in the shallows, the rest keeps back from the bank.
+			var shore := _shore(at.x, at.y)
+			if (shore < -0.25 or shore > 0.45) if is_reed else shore < 0.95:
+				continue
+			if _worn_at(at) > 0.05 or CASTLE.grow(0.6).has_point(at) or _near_deck(at, 0.5) or _near_solid(at, 0.4) \
+					or _on_plaza(at, 0.3):
+				continue
+		_set_down(batch, id, kind, at, _rng.randf_range(0.0, TAU), size)
 		return
 	push_error("no room for %s in %s" % [kind, id])
+
+
+## Somewhere on the bank of the lower river, the cove or the fen brook.
+func _some_bank() -> Vector2:
+	var lines: Array[Array] = [Layout.EAST_RIVER, Layout.SOUTH_RIVER, Layout.COVE_POOL, Layout.FEN_BROOK]
+	var line := lines[_rng.randi() % lines.size()]
+	var bend := _rng.randi() % (line.size() - 1)
+	var here: Vector3 = line[bend].lerp(line[bend + 1], _rng.randf())
+	var way := Vector2(line[bend + 1].x - line[bend].x, line[bend + 1].y - line[bend].y).normalized()
+	return Vector2(here.x, here.y) + way.orthogonal() * (here.z + _rng.randf_range(-0.2, 0.4)) * (1.0 if _rng.randf() < 0.5 else -1.0)
+
+
+## Would a crown this high and wide hide one of the great views from the lookout?
+func _is_in_view(at: Vector2, top: float, wide: float) -> bool:
+	const EYES := 0.95
+	var way := at - Vector2(LOOKOUT_SPOT.x, LOOKOUT_SPOT.z)
+	var far := way.length()
+	var bearing := rad_to_deg(way.angle())
+	var spare := rad_to_deg(wide / far)
+	return VIEWS.any(func(view: Vector3) -> bool:
+		return bearing > view.x - spare and bearing < view.y + spare and top > LOOKOUT_SPOT.y + EYES + view.z * far)
+
+
+## Metres from the nearest path's edge, negative on it.
+func _road_gap(at: Vector2) -> float:
+	var gap := INF
+	for road in Layout.ROADS:
+		for k in road.line.size() - 1:
+			gap = minf(gap, at.distance_to(Geometry2D.get_closest_point_to_segment(at, road.line[k], road.line[k + 1])) - road.half)
+	return gap
 
 
 func _near_solid(at: Vector2, margin: float) -> bool:
@@ -938,14 +1127,15 @@ func _near_deck(at: Vector2, margin: float) -> bool:
 	return false
 
 
-## Metres to the nearest water's edge, upper or lower.
+## Metres to the nearest water's edge, whichever it is.
 func _shore(x: float, z: float) -> float:
-	return minf(Layout.lower_shore(x, z), Layout._course(Layout.UPPER_RIVER, x, z).x)
+	var past := minf(Layout.lower_shore(x, z), Layout._course(Layout.UPPER_RIVER, x, z).x)
+	return minf(past, minf(Layout._course(Layout.FEN_BROOK, x, z).x, Layout._course(Layout.TARN, x, z).x))
 
 
-# The citadel
+# Ground
 
-## Shapes the shared ground for the court and the lookout, before anything stands on it.
+## Raises the lookout out of the shared ground, before anything stands on it.
 ## Heights are set, not added, so a second world on the same ground changes nothing.
 func _sculpt() -> void:
 	var grid := Layout.heights()
@@ -954,58 +1144,37 @@ func _sculpt() -> void:
 			var x := i * Layout.CELL - Layout.HALF
 			var z := j * Layout.CELL - Layout.HALF
 			var k := j * Layout.SIDE + i
-			var share := _court_share(x, z)
-			if share > 0.0 and Layout.lower_shore(x, z) > 1.0:
-				grid[k] = lerpf(grid[k], COURT.y, share)
 			if x >= LOOKOUT.west and x <= LOOKOUT.east and z >= LOOKOUT.foot and z <= LOOKOUT.south:
 				grid[k] = lerpf(LOOKOUT.low, LOOKOUT.high, clampf(inverse_lerp(LOOKOUT.foot, LOOKOUT.north, z), 0.0, 1.0))
 	Layout._heights = grid
 
 
-## 1 in the gate and the court, fading out round them and where the cliff begins.
-func _court_share(x: float, z: float) -> float:
-	var at := (Vector2(x, z) - COURT.at).rotated(deg_to_rad(COURT.yaw))
-	var past := (at.abs() - COURT.half).max(Vector2.ZERO).length()
-	return (1.0 - smoothstep(0.0, COURT_FADE, past)) * smoothstep(3.0, 3.7, Layout.edge_distance(x, z))
+## How worn each point of the ground's grid is. Layout.road_weight() says the same of any one
+## spot, but asks every path; here each path only visits its own surroundings.
+func _wear_paths() -> void:
+	_worn.resize(Layout.SIDE * Layout.SIDE)
+	for road in Layout.ROADS:
+		var reach: float = road.half * 1.35
+		for m in road.line.size() - 1:
+			var a: Vector2 = road.line[m]
+			var b: Vector2 = road.line[m + 1]
+			var low := ((a.min(b) - Vector2.ONE * (reach - Layout.HALF)) / Layout.CELL).ceil()
+			var high := ((a.max(b) + Vector2.ONE * (reach + Layout.HALF)) / Layout.CELL).floor()
+			for j in range(int(low.y), int(high.y) + 1):
+				for i in range(int(low.x), int(high.x) + 1):
+					var at := Vector2(i, j) * Layout.CELL - Vector2.ONE * Layout.HALF
+					var away := at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b))
+					var k := j * Layout.SIDE + i
+					_worn[k] = maxf(_worn[k], 1.0 - smoothstep(road.half * 0.75, reach, away))
 
 
-func _raise_fortress() -> void:
-	var root := _group("Fortress", _terrain_base)
-	for spec in FORTRESS:
-		var piece := Piece.new()
-		piece.kind = spec[0]
-		piece.place = Transform3D(Basis(Vector3.UP, deg_to_rad(spec[2])), spec[1])
-		var before := _solids.size()
-		_stand({}, "", piece.kind, piece.place)
-		piece.solids.assign(_solids.slice(before))
-		var home := Node3D.new()
-		home.name = piece.kind.to_pascal_case()
-		root.add_child(home, true)
-		_draw_batch(home, piece.kind, [piece.place])
-		for node: GeometryInstance3D in home.get_children():
-			var casts := node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			(piece.nodes if casts else piece.glows).append(node)
-		fortress.append(piece)
+func _worn_at(at: Vector2) -> float:
+	var cell := ((at + Vector2.ONE * Layout.HALF) / Layout.CELL).round()
+	return _worn[int(cell.y) * Layout.SIDE + int(cell.x)]
 
-
-## The diorama's camera looks down from outside the walls. Whatever stands between it and
-## the wizard goes out of sight, but keeps its shadow.
-func _clear_the_view() -> void:
-	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
-	var is_diorama := camera != null and camera.projection == Camera3D.PROJECTION_ORTHOGONAL and _focus.is_finite()
-	for piece in fortress:
-		var aside := false
-		if is_diorama:
-			var axes := camera.global_basis
-			for side: float in [-2.5, 0.0, 2.5]:
-				aside = aside or piece.blocks(_focus + Vector3.UP * 0.8 + axes.x * side, axes.z)
-		if aside != piece.is_aside:
-			piece.step_aside(aside)
-
-
-# Ground
 
 func _build_ground() -> void:
+	_wear_paths()
 	var grid := Layout.heights()
 	const SIDE := Layout.SIDE
 	const CELL := Layout.CELL
@@ -1023,12 +1192,18 @@ func _build_ground() -> void:
 			var dx := grid[j * SIDE + mini(i + 1, SIDE - 1)] - grid[j * SIDE + maxi(i - 1, 0)]
 			var dz := grid[mini(j + 1, SIDE - 1) * SIDE + i] - grid[maxi(j - 1, 0) * SIDE + i]
 			normals.append(Vector3(-dx, 2.0 * CELL, -dz).normalized())
-			# Woodland floor in the hollow, mud by the cove, open turf in the east.
+			# Woodland floor in the hollow, the briars and the fen, mud by the cove and the brook,
+			# open turf at the heart of the east and up on the moor.
 			var patch := noise.get_noise_2d(x, z)
 			var wood := (1.0 - smoothstep(-3.0, 0.0, x)) * lerpf(0.95, 0.45, smoothstep(-1.0, 5.0, z))
 			var mud := (1.0 - smoothstep(0.9, 2.4, Layout.lower_shore(x, z))) * (1.0 - smoothstep(-2.0, 0.5, x)) \
 				* smoothstep(7.0, 10.0, z)
-			var worn := maxf(Layout.road_weight(x, z), _court_share(x, z) * 0.8)
+			if x > 16.0 and z > -4.0:
+				wood = 0.6 * smoothstep(17.0, 24.0, x) * smoothstep(-4.0, 3.0, z)
+				mud = 1.0 - smoothstep(0.3, 1.8, Layout._course(Layout.FEN_BROOK, x, z).x)
+			wood *= 1.0 - smoothstep(-28.0, -32.0, z) * smoothstep(-24.0, -8.0, x)
+			var yard := Layout._outside(Layout.CASTLE_PAD, x, z)
+			var worn := maxf(_worn[j * SIDE + i], (1.0 - smoothstep(0.0, 1.5, yard)) * 0.6)
 			colors.append(Color(worn, clampf(wood + patch * 0.6, 0.0, 1.0) * (1.0 - worn),
 				mud * 0.85 * (1.0 - worn), 0.0))
 	var faces := PackedVector3Array()
@@ -1116,8 +1291,8 @@ func _build_stonework() -> void:
 			_lay_stair(kit, deck)
 		elif deck.kind == "causeway":
 			_lay_causeway(kit, deck, "mossy" if deck.id == "crossing" else "kerb")
-	for plaza in PLAZAS:
-		_pave(kit, plaza)
+	for k in PLAZAS.size():
+		_pave(kit, PLAZAS[k], PLAZAS.slice(0, k))
 	_lay_cascade_lip(kit)
 	_lay_lookout(kit)
 	var group := _group("Stonework", _terrain_base)
@@ -1204,7 +1379,11 @@ func _lay_causeway(kit: Builder.Kit, deck: Dictionary, stone: String) -> void:
 
 
 ## Round floors of fitted cobbles: middle, radius.
-const PLAZAS: Array[Vector3] = [Vector3(8.0, 9.2, 3.1), Vector3(8.0, -8.4, 3.6)]
+const PLAZAS: Array[Vector3] = [Vector3(8.0, 9.2, 3.1), Vector3(8.0, -8.4, 3.6),
+	# From the terrace to the castle's south door.
+	Vector3(12.9, -9.6, 1.6), Vector3(15.0, -10.45, 1.45),
+	# The northern waystone, the standing stones and the abbey's sunken nave.
+	Vector3(26.0, -35.0, 2.9), Vector3(7.0, -35.4, 2.7), Vector3(-15.0, 33.6, 3.5)]
 
 
 func _on_plaza(at: Vector2, margin: float) -> bool:
@@ -1212,7 +1391,8 @@ func _on_plaza(at: Vector2, margin: float) -> bool:
 		return at.distance_to(Vector2(plaza.x, plaza.y)) < plaza.z + margin)
 
 
-func _pave(kit: Builder.Kit, plaza: Vector3) -> void:
+## Stones that an earlier floor already covers are left out.
+func _pave(kit: Builder.Kit, plaza: Vector3, laid: Array[Vector3]) -> void:
 	const COBBLE := 0.5
 	var middle := Vector2(plaza.x, plaza.y)
 	var side := ceili(plaza.z * 2.0 / COBBLE) + 6
@@ -1224,6 +1404,8 @@ func _pave(kit: Builder.Kit, plaza: Vector3) -> void:
 	var top := Layout.terrain_height(middle.x, middle.y) + 0.025
 	for k in sites.size():
 		if sites[k].distance_to(middle) > plaza.z or _near_solid(sites[k], 0.0) or _near_deck(sites[k], 0.0):
+			continue
+		if laid.any(func(other: Vector3) -> bool: return sites[k].distance_to(Vector2(other.x, other.y)) < other.z + COBBLE * 0.6):
 			continue
 		# None hang over a bank.
 		if absf(Layout.terrain_height(sites[k].x, sites[k].y) + 0.025 - top) > 0.05 or _shore(sites[k].x, sites[k].y) < 1.0:
@@ -1331,8 +1513,12 @@ static func _along(a: Vector3, b: Vector3) -> Basis:
 func _build_water() -> void:
 	var river := Mats.make_water_material({"flow_speed": 1.3})
 	_adopt(river)
-	_lay_sheet("UpperRiver", river, Layout.UPPER_LEVEL, Rect2(-4.4, -18.8, 6.0, 14.0), true)
-	_lay_sheet("CobaltRiver", river, Layout.LOWER_LEVEL, Rect2(-9.2, -4.4, 29.6, 24.8), false)
+	_lay_sheet("UpperRiver", river, Rect2(-4.4, -18.8, 6.0, 14.0), _upper_course, Layout.UPPER_LEVEL, -17.8)
+	# The two arms of the lower water, cut where one grid runs into the other.
+	_lay_sheet("CobaltRiver", river, Rect2(-9.2, -4.4, 50.4, 12.8), _lower_course, Layout.LOWER_LEVEL, -3.8)
+	_lay_sheet("SouthArm", river, Rect2(-9.2, 8.4, 12.8, 32.8), _lower_course, Layout.LOWER_LEVEL, -3.8)
+	_lay_sheet("Tarn", river, Rect2(-5.2, -26.0, 7.2, 6.8), _tarn_course, Layout.FEEDER_LEVEL, INF)
+	_lay_sheet("FenBrook", river, Rect2(19.2, 4.4, 8.0, 29.2), _brook_course, NAN, INF)
 
 	var falls := ShaderMaterial.new()
 	falls.shader = load(FALL_SHADER)
@@ -1346,20 +1532,22 @@ func _build_water() -> void:
 	splash.render_priority = 2
 	_adopt(splash)
 
-	# The twins drop out of the north rim, the cascade joins the two rivers, and the rest
+	# The twins drop from the tarn's bluff, the cascade joins the two rivers, and the rest
 	# runs off the island into the dark.
 	_hang_fall("WestFall", falls, Vector3(-2.55, Layout.FEEDER_LEVEL, -18.72), 0.0, 1.05, Layout.UPPER_LEVEL, 0.8)
 	_hang_fall("EastFall", falls, Vector3(-0.67, Layout.FEEDER_LEVEL, -18.72), 0.0, 1.05, Layout.UPPER_LEVEL, 0.8)
 	_hang_fall("Cascade", falls, Vector3(-1.37, Layout.UPPER_LEVEL, Layout.CASCADE_LIP_Z), 0.0, 3.0,
 		Layout.LOWER_LEVEL, 0.65)
-	_hang_fall("EastOutfall", falls, Vector3(Layout.OUTFALL, Layout.LOWER_LEVEL, 4.1), PI * 0.5, 3.3, -8.5, 0.9)
-	_hang_fall("SouthOutfall", falls, Vector3(-1.45, Layout.LOWER_LEVEL, Layout.OUTFALL), 0.0, 2.9, -8.5, 0.9)
+	_hang_fall("EastOutfall", falls, Vector3(Layout.OUTFALL, Layout.LOWER_LEVEL, 4.75), PI * 0.5, 3.3, -4.6, 0.9)
+	_hang_fall("SouthOutfall", falls, Vector3(-1.2, Layout.LOWER_LEVEL, Layout.OUTFALL), 0.0, 2.9, -4.6, 0.9)
 	_spread_splash("TwinSplash", splash, Vector3(-1.6, Layout.UPPER_LEVEL + 0.04, -17.75), Vector2(1.7, 0.9))
 	_spread_splash("CascadeSplash", splash, Vector3(-1.37, Layout.LOWER_LEVEL + 0.04, -3.9), Vector2(1.9, 1.1))
 
 
 ## A flat sheet that runs a little way in under the banks, which hide its ragged edge.
-func _lay_sheet(title: String, paint: Material, level: float, area: Rect2, is_upper: bool) -> void:
+## `course` tells how the water runs at a spot, `foot` is the z where a fall churns it. A
+## `level` of NAN is the fen brook's, which slopes.
+func _lay_sheet(title: String, paint: Material, area: Rect2, course: Callable, level: float, foot: float) -> void:
 	const STEP := 0.4
 	var cols := roundi(area.size.x / STEP) + 1
 	var rows := roundi(area.size.y / STEP) + 1
@@ -1371,13 +1559,13 @@ func _lay_sheet(title: String, paint: Material, level: float, area: Rect2, is_up
 		for i in cols:
 			var x := area.position.x + i * STEP
 			var z := area.position.y + j * STEP
-			var course := Layout._course(Layout.UPPER_RIVER, x, z) if is_upper else _lower_course(x, z)
-			points.append(Vector3(x, level, z))
-			colors.append(Color(0.5 + course.z * 0.5, 0.5 + course.w * 0.5, 0.0))
-			banks.append(Vector2(course.x, course.y))
-			var foot := -17.8 if is_upper else -3.8
+			var run: Vector4 = course.call(x, z)
+			var y := Layout.fen_level(Layout.lower_shore(x, z)) if is_nan(level) else level
+			points.append(Vector3(x, y, z))
+			colors.append(Color(0.5 + run.z * 0.5, 0.5 + run.w * 0.5, 0.0))
+			banks.append(Vector2(run.x, run.y))
 			var churn := exp(-pow((z - foot) / 1.1, 2.0)) if absf(x + 1.4) < 2.4 else 0.0
-			depths.append(Vector2(maxf(level - Layout.terrain_height(x, z), 0.0), churn))
+			depths.append(Vector2(maxf(y - Layout.terrain_height(x, z), 0.0), churn))
 	var order := PackedInt32Array()
 	for j in rows - 1:
 		for i in cols - 1:
@@ -1397,6 +1585,10 @@ func _lay_sheet(title: String, paint: Material, level: float, area: Rect2, is_up
 	_show(_water, title, mesh, paint, false)
 
 
+func _upper_course(x: float, z: float) -> Vector4:
+	return Layout._course(Layout.UPPER_RIVER, x, z)
+
+
 ## The arm of the lower water that owns a spot. Distances run on from the basin, so the
 ## ripples meet where the arms part.
 func _lower_course(x: float, z: float) -> Vector4:
@@ -1407,6 +1599,23 @@ func _lower_course(x: float, z: float) -> Vector4:
 	if pool.x < minf(east.x, south.x):
 		return Vector4(pool.x, 18.2 - pool.y, 0.0, 0.0)
 	return east if east.x < south.x else south
+
+
+## The brook as far as the river's own sheet.
+func _brook_course(x: float, z: float) -> Vector4:
+	var run := Layout._course(Layout.FEN_BROOK, x, z)
+	if Layout.lower_shore(x, z) < 0.1:
+		run.x = maxf(run.x, 0.1)
+	return run
+
+
+func _tarn_course(x: float, z: float) -> Vector4:
+	var best := Layout._course(Layout.TARN, x, z)
+	for line: Array[Vector3] in [Layout.WEST_BROOK, Layout.EAST_BROOK]:
+		var run := Layout._course(line, x, z)
+		if run.x < best.x:
+			best = run
+	return best
 
 
 ## A sheet falling from `lip`, thrown forward (yaw 0 is south) by up to `throw`.
@@ -1547,7 +1756,7 @@ func _release(group: Node3D, title: String, swarm: Swarm, mesh: Mesh, paint: Mat
 	flock.transform_format = MultiMesh.TRANSFORM_3D
 	flock.use_colors = true
 	flock.mesh = mesh
-	flock.custom_aabb = AABB(Vector3(-24.0, -9.0, -24.0), Vector3(48.0, 24.0, 48.0))
+	flock.custom_aabb = AABB(Vector3(-46.0, -9.0, -46.0), Vector3(92.0, 30.0, 92.0))
 	flock.instance_count = swarm.members.size()
 	swarm.node = MultiMeshInstance3D.new()
 	swarm.node.name = title
@@ -1559,13 +1768,14 @@ func _release(group: Node3D, title: String, swarm: Swarm, mesh: Mesh, paint: Mat
 func _place_fireflies(swarm: Swarm) -> void:
 	for id: String in FIREFLIES:
 		var middle: Vector2 = Layout.get_region(id).center
+		var reach: float = Layout.get_region(id).radius * 0.9
 		for k in FIREFLIES[id]:
 			var fly := Ambience.Firefly.new()
 			var at := middle
 			var wide := Vector2(_rng.randf_range(0.7, 1.6), _rng.randf_range(0.7, 1.6))
 			var floor_y := 0.0
 			for turn in 40:
-				at = middle + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * 9.0 * sqrt(_rng.randf())
+				at = middle + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * reach * sqrt(_rng.randf())
 				floor_y = -INF
 				var bed := INF
 				for i in 9:
@@ -1574,7 +1784,7 @@ func _place_fireflies(swarm: Swarm) -> void:
 					var y := maxf(Layout.get_ground_height(p.x, p.y), Layout.get_water_height(p.x, p.y))
 					floor_y = maxf(floor_y, y)
 					bed = minf(bed, y)
-				if floor_y - bed < 0.7 and Layout.edge_distance(at.x, at.y) > 3.5:
+				if floor_y - bed < 0.7 and Layout.edge_distance(at.x, at.y) > 3.5 and not CASTLE.grow(1.8).has_point(at):
 					break
 			var lift := _rng.randf_range(0.2, 0.45)
 			fly.home = Vector3(at.x, floor_y + 0.4 + lift + _rng.randf_range(0.0, 0.7), at.y)
@@ -1585,8 +1795,8 @@ func _place_fireflies(swarm: Swarm) -> void:
 			fly.skew = _rng.randf_range(0.0, TAU)
 			fly.across = 1.0 if _rng.randf() < 0.5 else 2.0
 			fly.lift = 2.0 if _rng.randf() < 0.5 else 3.0
-			var reach := Vector3(fly.sway.x, fly.sway.y * fly.lift, fly.sway.z * fly.across).length() / sqrt(2.0)
-			fly.turn = _rng.randf_range(0.38, 0.68) / reach
+			var loop := Vector3(fly.sway.x, fly.sway.y * fly.lift, fly.sway.z * fly.across).length() / sqrt(2.0)
+			fly.turn = _rng.randf_range(0.38, 0.68) / loop
 			fly.beat = 1.0 / _rng.randf_range(2.6, 5.2)
 			fly.lag = _rng.randf()
 			fly.glow_share = _rng.randf_range(0.55, 0.65)
@@ -1597,7 +1807,7 @@ func _place_fireflies(swarm: Swarm) -> void:
 func _place_moths(swarm: Swarm) -> void:
 	var flames := _lamps.filter(func(lamp: Lamp) -> bool: return lamp.is_flame)
 	for k in MOTHS:
-		# Spread them over the lamps of all pockets.
+		# Spread them over the lamps of all regions.
 		var lamp: Lamp = flames[(k * 7) % flames.size()]
 		var moth := Ambience.Moth.new()
 		moth.home = lamp.at + Vector3.UP * _rng.randf_range(-0.1, 0.35)
@@ -1613,7 +1823,7 @@ func _place_moths(swarm: Swarm) -> void:
 		swarm.homes.append(lamp.home)
 
 
-## Petals come down from the three great violet crowns.
+## Petals come down from the great violet crowns.
 func _place_petals(swarm: Swarm) -> void:
 	var crowns: Array[Array] = []
 	for id: String in DRESSING:
@@ -1637,9 +1847,9 @@ func _place_petals(swarm: Swarm) -> void:
 		swarm.homes.append(crown[0])
 
 
-## Low ribbons over the water, and a few about the ankles in the cove.
+## Low ribbons over the water, and more about the ankles in the damp hollows.
 func _place_mist(swarm: Swarm) -> void:
-	for k in MIST_WATER + MIST_COVE:
+	for k in MIST_WATER + MIST_LAND:
 		var on_land := k >= MIST_WATER
 		var wisp := Ambience.Wisp.new()
 		wisp.half = Vector2(_rng.randf_range(1.2, 2.0), _rng.randf_range(0.45, 0.75))
@@ -1649,7 +1859,7 @@ func _place_mist(swarm: Swarm) -> void:
 		wisp.color = Ambience.RIVER_MIST
 		var found := false
 		for turn in 400:
-			var at := Vector2(-9.5, 11.0) + Vector2(_rng.randf_range(-6.0, 5.0), _rng.randf_range(-4.0, 6.0))
+			var at := MIST_BEDS[k % MIST_BEDS.size()] + Vector2(_rng.randf_range(-6.0, 6.0), _rng.randf_range(-6.0, 6.0))
 			var along := Vector2.from_angle(_rng.randf_range(0.0, TAU))
 			if not on_land:
 				var line := Layout.EAST_RIVER if k % 3 == 0 else Layout.SOUTH_RIVER

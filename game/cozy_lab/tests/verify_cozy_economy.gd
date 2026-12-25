@@ -28,6 +28,22 @@ const FINDS := {
 	"moonbone_idol": ["epic", 240], "orchid_codex": ["epic", 265], "void_prism": ["epic", 290],
 	"fractured_crown": ["legendary", 620], "floppy_cipher": ["legendary", 750],
 }
+## name, rarity, value, weight, stack, effect, uses
+const FORAGE := {
+	"twilight_cap": ["Twilight Cap Mushroom", "common", 14, 0.25, 8, {"heal": 20.0}, ["Consume (+20 HP)", "Alchemy", "Camp Broth"]],
+	"moonveil_shroom": ["Moonveil Mushroom", "uncommon", 38, 0.3, 6, {"heal": 38.0}, ["Consume (+38 HP)", "Restorative Brew"]],
+	"silverleaf_herb": ["Silverleaf Herb", "common", 18, 0.15, 10, {"heal": 24.0}, ["Consume (+24 HP)", "Healing Salve", "Herbalism"]],
+	"duskberry_cluster": ["Duskberries", "common", 12, 0.2, 10, {"heal": 10.0, "stamina": 35.0}, ["Consume (+10 HP, +35 Stamina)", "Trail Ration"]],
+	"starbloom_lily": ["Starbloom Lily", "rare", 75, 0.2, 5, {}, ["Potion Reagent", "Arcane Brew", "Merchant Sale"]],
+	"aether_fern": ["Glowing Aether Fern", "epic", 145, 0.25, 4, {"mana": 35.0}, ["Consume (+35 Mana)", "Mana Infusion", "Staff Focus"]],
+	"gloomroot_tuber": ["Secluded Gloomroot", "rare", 90, 0.45, 5, {"heal": 25.0, "mana": 20.0}, ["Consume (+25 HP, +20 Mana)", "Deep Tonic"]],
+}
+## rarity, category, value
+const TREASURES := {
+	"oracle_codex_folio": ["rare", "scroll", 165],
+	"astral_ward_grimoire": ["epic", "scroll", 310],
+	"sector_zero_astrolabe": ["legendary", "artifact", 620],
+}
 
 
 class Watch extends Logger:
@@ -63,6 +79,9 @@ func _run() -> void:
 	_check_rarities()
 	_check_crystals()
 	_check_items()
+	_check_forage()
+	_check_treasures()
+	_check_stealing()
 	_check_satchels()
 	_check_adding()
 	_check_limits()
@@ -129,7 +148,8 @@ func _check_items() -> void:
 			and item.max_stack is int and item.max_stack > 0 and item.description.length() > 20
 			and item.uses.get_typed_builtin() == TYPE_STRING and not item.uses.is_empty() and "Merchant Sale" in item.uses
 			and item.icon_glyph.length() == 1 and item.usable is bool and item.effect is Dictionary
-			and item.usable == not item.effect.is_empty() and item.usable == (item.category == "consumable"), "%s is complete" % id)
+			and item.usable == not item.effect.is_empty()
+			and (item.usable == (item.category == "consumable") or item.category == "forage"), "%s is complete" % id)
 	for id: String in FINDS:
 		var item := Economy.get_item(id)
 		check(not item.is_empty() and item.rarity == FINDS[id][0] and item.value == FINDS[id][1], "%s is %s at %d g" % [id, FINDS[id][0], FINDS[id][1]])
@@ -137,6 +157,47 @@ func _check_items() -> void:
 	check(categories.size() == Economy.CATEGORIES.size(), "every category is in use")
 	check(Economy.get_item("nothing").is_empty() and Economy.sell_price("nothing", 3) == 0, "an unknown item is empty and worthless")
 	check(Economy.sell_price("frag_voidglass", 3) == 570 and Economy.sell_price("frag_voidglass", -1) == 0, "prices multiply, never below 0")
+
+
+func _check_forage() -> void:
+	title("forage")
+	check("forage" in Economy.CATEGORIES and Array(Economy.get_forage_items()) == FORAGE.keys(), "the seven wild finds, in order")
+	check(Economy.get_forage_items().get_typed_builtin() == TYPE_STRING, "as a list of strings")
+	for id: String in FORAGE:
+		var item := Economy.get_item(id)
+		var want: Array = FORAGE[id]
+		check([item.name, item.rarity, item.value, item.weight, item.max_stack] == want.slice(0, 5) and item.category == "forage",
+			"%s is %s at %d g, stacks to %d" % [want[0], want[1], want[2], want[4]])
+		check(item.effect == want[5] and item.usable == not want[5].is_empty()
+			and want[6].all(func(use: String) -> bool: return use in item.uses), "%s does as agreed" % want[0])
+	var bag := _bag(1)
+	var stacked := bag.add_item("duskberry_cluster", 12)
+	check(stacked.added == 12 and bag.slots[0].qty == 10 and bag.slots[1].qty == 2 and is_equal_approx(bag.total_weight(), 2.4), "twelve Duskberries stack 10 and 2")
+	var eaten := bag.use_at(0)
+	check(eaten == {"heal": 10.0, "stamina": 35.0} and bag.slots[0].qty == 9, "eating one gives its effect and uses it up")
+	eaten.heal = 999.0
+	check(Economy.get_item("duskberry_cluster").effect.heal == 10.0, "without touching the table")
+	bag.clear()
+	bag.add_item("starbloom_lily", 1)
+	check(bag.use_at(0).is_empty() and bag.slots[0].qty == 1, "a Starbloom Lily is not eaten")
+
+
+func _check_treasures() -> void:
+	title("castle treasures")
+	for id: String in TREASURES:
+		var item := Economy.get_item(id)
+		check(not item.is_empty() and [item.rarity, item.category, item.value] == TREASURES[id] and not item.usable,
+			"%s is a %s %s at %d g" % [id, TREASURES[id][0], TREASURES[id][1], TREASURES[id][2]])
+
+
+func _check_stealing() -> void:
+	title("stealing")
+	var wanted := {"crystal": true, "relic": true, "scroll": true, "artifact": true, "forage": true, "consumable": false}
+	for category: String in Economy.CATEGORIES:
+		var ids := Economy.ITEMS.keys().filter(func(id: String) -> bool: return Economy.ITEMS[id].category == category)
+		check(wanted.has(category) and not ids.is_empty() and ids.all(func(id: String) -> bool: return Economy.is_stealable(id) == wanted[category]),
+			"%s: %s" % [category, "can be stolen" if wanted.get(category, false) else "is left alone"])
+	check(not Economy.is_stealable("nothing") and not Economy.is_stealable(""), "what does not exist cannot be stolen")
 
 
 func _check_satchels() -> void:

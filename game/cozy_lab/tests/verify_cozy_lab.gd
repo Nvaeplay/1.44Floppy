@@ -1,6 +1,7 @@
 extends SceneTree
-## Plays the finished cozy lab from start to Esc, without a window: the cameras, the spells and
-## a whole expedition, from the first siphon to the bank. Keys and mouse go in as real input
+## Plays the finished cozy lab from start to Esc, without a window: the cameras, the spells, a
+## whole expedition, from the first siphon to the bank, and Oracle's Bastion from the gate to
+## the vault. Keys and mouse go in as real input
 ## events. Lines marked "ok" and "FAIL" are requirements; the rest are measurements.
 ##
 ##   godot --headless --path game --script res://cozy_lab/tests/verify_cozy_lab.gd
@@ -20,8 +21,12 @@ const Vitals := preload("res://cozy_lab/scripts/cozy_vitals.gd")
 const Crystals := preload("res://cozy_lab/scripts/cozy_crystals.gd")
 const Loot := preload("res://cozy_lab/scripts/cozy_loot.gd")
 const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
+const Castle := preload("res://cozy_lab/scripts/cozy_castle.gd")
+const Guards := preload("res://cozy_lab/scripts/cozy_guards.gd")
+const Foraging := preload("res://cozy_lab/scripts/cozy_foraging.gd")
 const Capture := preload("res://cozy_lab/tools/capture_cozy_matrix.gd")
 const Showcase := preload("res://cozy_lab/tools/capture_extraction_showcase.gd")
+const Phase5 := preload("res://cozy_lab/tools/capture_phase5_showcase.gd")
 
 const SCENE := "res://cozy_lab/cozy_lab.tscn"
 const DT := 1.0 / 60.0
@@ -30,7 +35,15 @@ const MIDDLE := Vector2(720, 405)
 const DIORAMA := CameraRig.Mode.DIORAMA_25D
 const SHOULDER := CameraRig.Mode.THIRD_PERSON_OTS
 const EYES := CameraRig.Mode.FIRST_PERSON
-const GATE := Vector2(11.3, -12.3)
+const GATE := Vector2(15.0, -12.4)    ## the south arch of the Bastion
+const HALL := Vector3(15.0, 2.0, -15.0)
+
+## On foot from the hall to the foot of the first stair, and from landing to landing after it.
+const TO_STAIR_1: Array[Vector2] = [Vector2(14.0, -15.0)]
+const TO_STAIR_2: Array[Vector2] = [Vector2(14.6, -15.0), Vector2(18.0, -15.4), Vector2(18.2, -24.8), Vector2(21.6, -25.0)]
+const TO_ORB: Array[Vector2] = [Vector2(21.4, -25.0), Vector2(22.1, -23.0), Vector2(22.4, -19.4), Vector2(20.4, -17.6)]
+const TO_VAULT: Array[Vector2] = [Vector2(18.0, -17.4), Vector2(13.0, -16.0), Vector2(12.0, -20.6), Vector2(12.0, -23.2)]
+const TO_RAMP: Array[Vector2] = [Vector2(18.0, -25.0), Vector2(18.0, -34.6)]
 
 var main: Main
 var rig: CameraRig
@@ -57,7 +70,7 @@ class Watch extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(watch)
-	create_timer(120.0).timeout.connect(func() -> void:
+	create_timer(300.0).timeout.connect(func() -> void:
 		print("FAIL  timed out")
 		quit(1))
 	_run.call_deferred()
@@ -86,9 +99,20 @@ func _run() -> void:
 	await _satchel()
 	_extraction()
 	_next_run()
+	_finds()
+	_bastion()
+	_pages()
+	_wardens()
+	_theft()
+	_foraging()
+	_pickpocket()
+	_raiders()
+	_far_waystone()
+	_fresh_start()
 	_sound()
 	_shots()
 	await _showcase()
+	await _phase5_showcase()
 
 	title("engine")
 	check(watch.lines.is_empty(), "0 engine errors or warnings (%d seen)" % watch.lines.size())
@@ -204,7 +228,7 @@ func is_clear(from: Vector3, to: Vector3, spare: float) -> bool:
 	var way := from.direction_to(to)
 	var gone := 0.2
 	while gone < far:
-		if main.regions.is_solid_bolt_obstacle(from + way * gone):
+		if main._is_stone(from + way * gone):
 			return false
 		gone += 0.1
 	return true
@@ -251,16 +275,21 @@ func _startup() -> void:
 	var status := main.regions.get_region_status()
 	check(start.id == "sanctuary" and status.current_id == "sanctuary" and here().distance_to(Vector2(start.warp_pos.x, start.warp_pos.z)) < 0.01,
 			"the wizard stands in the sanctuary, %s" % player.ground_pos)
-	check(main.regions.region_roots.size() == 4 and status.total == 4 and status.active >= 3, "4 regions, %d awake" % status.active)
+	check(main.regions.region_roots.size() == 8 and status.total == 8 and status.active >= 3, "8 regions, %d awake" % status.active)
 	check(main.regions.missing_models.is_empty(), "with every model there")
 	var far := main.horizon.get_stats()
 	check(main.horizon.name == "CozyHorizon" and far.triangles > 18000 and far.triangles < 20000 and far.lights == 0,
 			"CozyHorizon has %d triangles and %d lights" % [far.triangles, far.lights])
 	var beasts := main.creatures.get_stats()
-	check(beasts.count == 4 and beasts.skeletons == 2 and beasts.goblins == 2, "2 skeletons and 2 goblins")
-	# The 294 count the hollow's and the cove's chests only; the Citadel has one as well.
+	check(beasts.count == 14 and beasts.skeletons == 4 and beasts.archetypes == {"scavenger": 3, "thief": 3, "aggressive": 4},
+			"4 skeletons and %d goblins: %s" % [beasts.goblins, beasts.archetypes])
+	check(main.castle.get_stats().triangles > 0 and main.guards.get_stats().guards == 5 and not main.guards.is_faction_hostile(),
+			"Oracle's Bastion stands, with 5 wardens who mean no harm")
+	check(main.foraging.get_stats().total == 43, "43 plants to pick")
 	var glyphs := main.ascii.get_stats()
-	check(glyphs.glyphs - glyphs.features.ChestShimmer_citadel == 294, "294 ASCII glyphs, and %d more over the Citadel's chest" % glyphs.features.ChestShimmer_citadel)
+	check(glyphs.glyphs == 306 and ["root_hollow", "waystone_cove", "briar_deep"].all(
+			func(id: String) -> bool: return glyphs.features.get("ChestShimmer_" + id, 0) == 12),
+			"%d ASCII glyphs, 12 of them over each of the scenery's three chests" % glyphs.glyphs)
 	check(main.regions.light_pool.size() <= 10, "%d pooled lights, %d lit" % [main.regions.light_pool.size(), main.regions.get_stats().lights_on])
 	check(main.hud.banner_name.text == start.name.to_upper(), "the banner says %s" % main.hud.banner_name.text)
 
@@ -268,7 +297,7 @@ func _startup() -> void:
 	check(rig.mode == DIORAMA and main.style.style == Style.Style.HYBRID and main.ascii.mode == AsciiFx.AsciiMode.SUBTLE and outline_follows(),
 			"it opens as a Hybrid diorama with subtle ASCII")
 	var inside: Array[Node] = [main.regions, main.horizon, rig, player, main.creatures, main.ascii, main.bolts_root, main.moon,
-			main.vitals, main.crystals, main.loot, main.audio]
+			main.vitals, main.crystals, main.loot, main.audio, main.castle, main.guards, main.foraging]
 	check(inside.all(func(n: Node) -> bool: return n.get_parent() == main.world_viewport), "the world is all inside WorldViewport")
 	check(main.hud.get_parent() == main and main.hud.get_index() > main.world_view.get_index() and main.get_node("Backdrop").get_index() == 0,
 			"the overlay lies over it and the backdrop under it")
@@ -541,12 +570,12 @@ func _clicking() -> void:
 func _warps() -> void:
 	title("warps")
 	main.reset_lab()
-	var keys: Array[Key] = [KEY_F1, KEY_F2, KEY_F3, KEY_F4]
+	var keys: Array[Key] = [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8]
 	for mode: int in [DIORAMA, SHOULDER, EYES]:
 		rig.set_mode(mode, true)
 		var right := 0
 		var counts: Array[int] = []
-		for k in 4:
+		for k in 8:
 			var region := Layout.REGIONS[k]
 			tap(keys[k])
 			tick()
@@ -554,8 +583,8 @@ func _warps() -> void:
 			counts.append(status.active)
 			right += int(here().distance_to(Vector2(region.warp_pos.x, region.warp_pos.z)) < 0.5 and status.current_id == region.id
 					and rig.mode == mode and outline_follows() and main.hud.banner_name.text == region.name.to_upper()
-					and main.hud.banner_info.text == "%d / 4 Regions Loaded" % status.active)
-		check(right == 4 and counts.min() >= 3, "%s: F1 to F4 lead to all four, with %s of 4 awake" % [CameraRig.MODE_NAMES[mode], str(counts)])
+					and main.hud.banner_info.text == "%d / 8 Regions Loaded" % status.active)
+		check(right == 8 and counts.min() >= 3, "%s: F1 to F8 lead to all eight, with %s of 8 awake" % [CameraRig.MODE_NAMES[mode], str(counts)])
 
 
 func _walking() -> void:
@@ -564,10 +593,10 @@ func _walking() -> void:
 	main.reset_lab()
 	rig.set_mode(SHOULDER, true)
 	var names := {}
-	var fewest := 4
+	var fewest := 8
 	var jump := 0.0
 	var stops: Array[Vector2] = [Vector2(8.75, 12.0), Vector2(3.25, 6.5), Vector2(3.25, 4.25), Vector2(4.5, 2.5),
-			Vector2(5.5, -1.0), Vector2(6.25, -3.5), Vector2(8.0, -5.5), Vector2(8.0, -9.0), GATE, Vector2(14.0, -15.0)]
+			Vector2(5.5, -1.0), Vector2(6.25, -3.5), Vector2(8.0, -5.5), Vector2(8.0, -9.0), Vector2(15.0, -10.2), GATE, Vector2(HALL.x, HALL.z)]
 	var reached := 0
 	var gate := INF
 	var under := false
@@ -584,17 +613,17 @@ func _walking() -> void:
 			names[main.hud.banner_name.text] = true
 			if here().distance_to(GATE) < gate:
 				gate = here().distance_to(GATE)
-				under = main.regions.is_solid_bolt_obstacle(player.ground_pos + Vector3.UP * 6.0)
+				under = range(20, 60).any(func(k: int) -> bool: return main.castle.is_solid_at(player.ground_pos + Vector3.UP * k * 0.1))
 		if here().distance_to(stop) > 0.35:
 			note("stuck at %s on the way to %s" % [here(), stop])
 			break
 		reached += 1
-	check(reached == stops.size(), "%d of %d stops from the overlook to the keep yard" % [reached, stops.size()])
-	check(gate < 0.4 and under, "through the Citadel Gatehouse, %.2f m from its middle, with masonry overhead" % gate)
+	check(reached == stops.size(), "%d of %d stops from the overlook to the great hall" % [reached, stops.size()])
+	check(gate < 0.4 and under and main.cur_floor == 1, "through the south arch, %.2f m from its middle, with masonry overhead" % gate)
 	check(names.has(Layout.REGIONS[0].name.to_upper()) and names.has(Layout.REGIONS[1].name.to_upper()), "the banner changes on the way: %s" % ", ".join(names.keys()))
-	check(fewest >= 3, "never fewer than %d of 4 regions awake" % fewest)
+	check(fewest >= 3, "never fewer than %d of 8 regions awake" % fewest)
 	check(jump <= Player.SPRINT_SPEED * DT + 0.001, "without a jump, %.3f m a tick at most" % jump)
-	check(not main.regions.is_solid_bolt_obstacle(rig.persp_camera.global_position), "and the camera is not in a wall")
+	check(not main._is_stone(rig.persp_camera.global_position), "and the camera is not in a wall")
 
 
 func _reveal() -> void:
@@ -603,7 +632,7 @@ func _reveal() -> void:
 	tick()
 	var systems := {"regions": main.regions, "horizon": main.horizon, "player": player, "camera rig": rig, "creatures": main.creatures,
 			"ASCII": main.ascii, "style": main.style, "overlay": main.hud, "vitals": main.vitals, "crystals": main.crystals,
-			"loot": main.loot, "satchel": main.inventory_ui}
+			"loot": main.loot, "satchel": main.inventory_ui, "plants": main.foraging}
 	for goal: float in [1.0, 0.0]:
 		var key: Key = KEY_B if goal == 1.0 else KEY_QUOTELEFT
 		tap(key)
@@ -912,14 +941,17 @@ func _said(what: String) -> bool:
 
 
 ## Stands the wizard where F would do this. Returns whether there is such a spot.
-func _stand_by(node_id: String, spot: Vector2, near: float, far: float) -> bool:
+## `floor_y` picks the floor inside the castle; outdoors it is the ground.
+func _stand_by(node_id: String, spot: Vector2, near: float, far: float, floor_y := NAN) -> bool:
 	hold(KEY_F, false)
 	for gap: float in [near, (near + far) * 0.5, far]:
 		for k in 24:
 			var at := spot + Vector2.from_angle(TAU * k / 24.0) * gap
+			var foot := ground(at.x, at.y) if is_nan(floor_y) else Vector3(at.x, floor_y, at.y)
+			player.ground_pos.y = foot.y
 			if not player.is_open(at.x, at.y):
 				continue
-			player.teleport_to(ground(at.x, at.y), 0.0)
+			player.teleport_to(foot, 0.0)
 			live_calm()
 			var prompt := main._find_prompt()
 			if prompt.get("node_id", prompt.get("chest_id", "")) == node_id:
@@ -1064,7 +1096,7 @@ func _open(chest: Loot.Chest) -> int:
 func _chests() -> void:
 	title("chests")
 	main.reset_lab()
-	check(main.loot.chests.size() == 4, "4 chests")
+	check(main.loot.chests.size() == 13, "%d chests" % main.loot.chests.size())
 	for id: String in ["chest_sanctuary", "chest_hollow", "chest_cove"]:
 		var chest := _find_chest(id)
 		if not _stand_by(id, Vector2(chest.position.x, chest.position.z), 1.6, 2.4):
@@ -1080,7 +1112,7 @@ func _chests() -> void:
 		check(all_in and _count("") == _sum(chest.items) and main.hud.toasts.size() > 0, "    %d finds go into the satchel, with toasts" % _count(""))
 
 	# The last one finds no room.
-	var last := _find_chest("chest_citadel")
+	var last := _find_chest("chest_fen")
 	main.inventory.clear()
 	main.inventory.add_item("pilgrim_bell", 999)
 	var full := _count("")
@@ -1296,6 +1328,442 @@ func _next_run() -> void:
 	main.reset_lab()
 
 
+# Oracle's Bastion and the outer regions
+
+## Walks through these spots as a player would. Returns "" or where it got stuck.
+func _walk(way: Array[Vector2], seen := {}) -> String:
+	for stop in way:
+		var ticks := 0
+		while here().distance_to(stop) > 0.2 and ticks < 600:
+			var was := player.ground_pos
+			# The stick is let up near a stop, or the wizard would circle it.
+			tick(input_to(stop) * clampf(here().distance_to(stop) / 0.5, 0.35, 1.0))
+			main.creatures.reset()
+			ticks += 1
+			seen["step"] = maxf(seen.get("step", 0.0), absf(player.ground_pos.y - was.y))
+			seen["wall"] = seen.get("wall", 0) + int(main._is_stone(rig.active_camera().global_position))
+			seen[main.cur_floor] = main.hud.banner_info.text
+		if here().distance_to(stop) > 0.2:
+			return "stuck at %s on the way to %s" % [player.ground_pos, stop]
+	return ""
+
+
+## Once around a spiral stair, from its door on one floor to its door on the next.
+func _spiral(which: int, up: bool) -> Array[Vector2]:
+	var stair := Castle.STAIRS[which]
+	var centre := Vector2(stair.x, stair.z)
+	var way: Array[Vector2] = []
+	for i in 37:
+		way.append(centre + Vector2.from_angle(stair.door + TAU * i / 36.0) * 1.4)
+	if not up:
+		way.reverse()
+	way.append(centre + Vector2.from_angle(stair.door) * 3.0)
+	return way
+
+
+## Puts the wizard down on a floor of the castle and lets the view catch up.
+func _stand_in(at: Vector3, yaw := 0.0) -> void:
+	player.teleport_to(at, yaw)
+	rig.jump_to(player.visual_position(), yaw)
+	tick()
+
+
+func _finds() -> void:
+	title("everything there is to find")
+	main.reset_lab()
+	check(main.crystals.crystals.size() == 20, "%d crystals" % main.crystals.crystals.size())
+	for anchor in main.castle.get_chest_anchors():
+		var chest := _find_chest(anchor.id)
+		check(chest != null and chest.position.distance_to(anchor.pos) < 0.01 and chest.is_guarded == anchor.protected and chest.level == anchor.floor,
+				"%s stands on floor %d at %s%s" % [anchor.id, anchor.floor, anchor.pos, ", watched" if anchor.protected else ""])
+	for anchor in main.castle.get_crystal_anchors():
+		check(main.crystals.crystals.any(func(c: Crystals.Crystal) -> bool: return c.position.distance_to(anchor.pos) < 0.01),
+				"a crystal grows at %s" % anchor.pos)
+
+	var lost: Array[String] = []
+	for chest in main.loot.chests:
+		var inside := main.castle.current_floor_for(chest.position) > 0
+		if not _stand_by(chest.chest_id, Vector2(chest.position.x, chest.position.z), 1.6, 2.2, chest.position.y if inside else NAN):
+			lost.append(chest.chest_id)
+		elif chest.items.is_empty():
+			lost.append(chest.chest_id + " (empty)")
+	check(lost.is_empty(), "every chest can be reached and holds something %s" % ", ".join(lost))
+	lost.clear()
+	for crystal in main.crystals.crystals:
+		var inside := main.castle.current_floor_for(crystal.position) > 0
+		if not _stand_by(crystal.node_id, crystal.at(), 1.7, 2.4, crystal.position.y if inside else NAN):
+			lost.append(crystal.node_id)
+	check(lost.is_empty(), "every crystal can be reached %s" % ", ".join(lost))
+	lost.clear()
+	for plant in main.foraging.plants:
+		if not _stand_by(plant.node_id, Vector2(plant.position.x, plant.position.z), 0.7, 1.8):
+			lost.append(plant.node_id)
+	check(lost.is_empty(), "every plant can be reached %s" % ", ".join(lost))
+	var rares := []
+	for id: String in ["castle_f2_secret", "castle_f2_library", "castle_f3_reliquary", "castle_f3_astrolabe"]:
+		rares.append_array(_find_chest(id).items.map(func(i: Dictionary) -> String: return i.item_id))
+	check(["oracle_codex_folio", "astral_ward_grimoire", "sector_zero_astrolabe"].all(func(id: String) -> bool: return id in rares),
+			"the Bastion's own treasures are in it: %s" % ", ".join(rares))
+
+
+func _bastion() -> void:
+	title("up through the Bastion")
+	main.reset_lab()
+	rig.set_mode(SHOULDER, true)
+	_stand_in(Vector3(15.0, 2.0, -10.4))
+	check(main.cur_floor == 0 and main.hud.banner_info.text.ends_with("/ 8 Regions Loaded"), "outside the gate the banner counts regions")
+	var seen := {}
+	var legs := {
+		"in by the south arch": [[GATE, Vector2(HALL.x, HALL.z)], 1],
+		"up the first stair": [TO_STAIR_1 + _spiral(0, true), 2],
+		"across the library and up the second": [TO_STAIR_2 + _spiral(1, true), 3],
+		"round the orb": [TO_ORB, 3],
+		"into the vault": [TO_VAULT, 3],
+	}
+	for leg: String in legs:
+		var way: Array[Vector2] = []
+		way.assign(legs[leg][0])
+		var stuck := _walk(way, seen)
+		var level: int = legs[leg][1]
+		check(stuck.is_empty() and main.cur_floor == level and absf(player.ground_pos.y - Guards.LEVELS[level - 1]) < 0.05,
+				"%s to floor %d, %.1f m up %s" % [leg, main.cur_floor, player.ground_pos.y, stuck])
+		check(main.hud.banner_info.text == main.castle.get_floor_label(level) and main.hud.banner_name.text == Layout.REGIONS[1].name.to_upper()
+				and main.audio._floor == level, "    %s: %s" % [main.hud.banner_name.text, main.hud.banner_info.text])
+	check(seen.step < 0.2 and seen.wall == 0, "with no step over %.2f m, and the camera in a wall for %d ticks" % [seen.step, seen.wall])
+	wait(70)
+	check(main.guards.get_stats().warnings > 0 and not main.guards.is_faction_hostile() and main.vitals.health == 100.0,
+			"a warden asks the wizard to step back, no more")
+
+	_stand_in(Vector3(18.0, 6.2, -22.0))
+	var stuck := _walk(TO_RAMP, seen)
+	check(stuck.is_empty() and main.cur_floor == 0 and absf(player.ground_pos.y - ground(18.0, -34.6).y) < 0.05,
+			"and the skybridge leads down to the moor, %.2f m up %s" % [player.ground_pos.y, stuck])
+	wait(20)
+	check(main.regions.get_region_status().current_id == "oracle_highlands" and main.hud.banner_info.text.ends_with("/ 8 Regions Loaded"),
+			"where it is %s again" % main.hud.banner_name.text)
+
+	rig.set_mode(DIORAMA, true)
+	_stand_in(HALL)
+	check(not main.castle.is_part_shown("Floor2") and not main.castle.is_part_shown("Roof") and main.castle.is_part_shown("Floor1"),
+			"from above, the floors over the hall are cut away")
+	rig.set_mode(SHOULDER, true)
+	tick()
+	check(main.castle.is_part_shown("Floor2") and main.castle.is_part_shown("Roof"), "over the shoulder they are not")
+	var bolt_from := player.ground_pos + Vector3.UP
+	check(main._is_stone(Vector3(8.2, 4.0, -20.0)) or main.castle.solid_hit(bolt_from, bolt_from + Vector3(-12.0, 0.0, 0.0)) != null,
+			"walls stop what flies at them")
+
+
+func _pages() -> void:
+	title("lore")
+	main.reset_lab()
+	var pages := main.castle.get_lore_entries()
+	var read := 0
+	for page: Dictionary in pages:
+		if not _stand_by(page.id, Vector2(page.pos.x, page.pos.z), 1.0, 2.2, Guards.LEVELS[page.floor - 1]):
+			note("no way to stand by %s" % page.id)
+			continue
+		var played := main.audio.events_fired
+		hold(KEY_F, true)
+		for k in 24:
+			live_calm()
+		read += int(_said(page.title) and main.hud.toasts[-1].detail.text == page.body and main.audio.events_fired > played)
+		hold(KEY_F, false)
+		live_calm()
+	check(pages.size() == 6 and read == 6, "holding F for %.2f s reads %d of %d pages, title and body" % [Main.LORE_HOLD, read, pages.size()])
+
+	main.reset_lab()
+	main.hud.toasts.clear()
+	var page: Dictionary = pages[0]
+	_stand_by(page.id, Vector2(page.pos.x, page.pos.z), 1.0, 2.2, Guards.LEVELS[page.floor - 1])
+	check(main.hud.prompt_panel.visible and main.hud.prompt_text.text.contains(page.title), "the prompt says %s" % main.hud.prompt_text.text)
+	hold(KEY_F, true)
+	for k in 4:
+		live_calm()
+	check(not _said(page.title), "a press has to end first")
+	hold(KEY_F, false)
+	live_calm()
+	check(_said(page.title), "and then a tap reads it as well")
+	hold(KEY_F, true)
+	for k in 90:
+		live_calm()
+	hold(KEY_F, false)
+	live_calm()
+	var up := main.hud.toasts.filter(func(t: Main.Hud.Toast) -> bool: return t.title.text == page.title).size()
+	check(up == 1 and main._find_prompt().get("node_id", "") != page.id, "F right after does not read it twice")
+	for k in ceili(Main.LORE_GAP / DT):
+		live_calm()
+	check(main._find_prompt().get("node_id", "") == page.id, "until %.0f s have passed" % Main.LORE_GAP)
+
+
+func _warden(name_part: String) -> Guards.Warden:
+	for warden in main.guards.get_children():
+		if warden is Guards.Warden and warden.title.contains(name_part):
+			return warden
+	return null
+
+
+func _wardens() -> void:
+	title("wardens")
+	main.reset_lab()
+	var warden := _warden("Maren")
+	_stand_in(warden.position + Vector3(0.0, 0.0, 2.2))
+	for k in 120:
+		live_calm()
+	check(not main.guards.is_faction_hostile() and main.vitals.health == 100.0 and _said(warden.title), "%s says hello and lets the wizard be" % warden.title)
+
+	var cast := 0
+	while not warden.angry and cast < 6:
+		cast += 1
+		main.vitals.mana = 100.0
+		tick(Vector2.ZERO, false, warden.position, true)
+		for k in 40:
+			tick()
+			main.creatures.reset()
+	check(warden.angry and main.guards.is_faction_hostile() and warden.hp < Guards.HP, "a bolt turns the wardens against the wizard")
+	var ticks := 0
+	while main.vitals.health == 100.0 and ticks < 600:
+		tick()
+		main.creatures.reset()
+		ticks += 1
+	check(main.vitals.health < 100.0 and main.audio.in_tension, "who is struck for %.0f, to tense music" % (100.0 - main.vitals.health))
+	cast = 0
+	while warden.state != Guards.State.DEFEATED and cast < 12:
+		cast += 1
+		main.vitals.reset()
+		tick(Vector2.ZERO, false, warden.position, true)
+		for k in 40:
+			tick()
+			main.creatures.reset()
+	check(warden.state == Guards.State.DEFEATED, "enough bolts bring one down")
+	main.vitals.reset()
+	_stand_in(warden.position + Vector3(0.6, 0.0, 0.0))
+	check(_said("Vault Seal Taken") and main.guards.get_stats().seals == 0, "and its seal is there for the taking")
+	main.reset_lab()
+	check(not main.guards.is_faction_hostile() and warden.hp == Guards.HP and warden.state == Guards.State.NEUTRAL_PATROL, "R makes peace")
+
+
+func _theft() -> void:
+	title("theft")
+	main.reset_lab()
+	for id: String in ["castle_f1_common", "castle_f2_library", "castle_f2_secret"]:
+		var chest := _find_chest(id)
+		_stand_by(id, Vector2(chest.position.x, chest.position.z), 1.6, 2.2, chest.position.y)
+		_open(chest)
+		if not chest.looted:
+			check(false, "%s stays shut" % id)
+		main.inventory.clear()
+	check(main.guards.get_stats().thefts == 0 and not main.guards.is_faction_hostile(), "nobody minds the three open chests below")
+	var relic := _find_chest("castle_f3_astrolabe")
+	_stand_by(relic.chest_id, Vector2(relic.position.x, relic.position.z), 1.6, 2.2, relic.position.y)
+	hold(KEY_F, true)
+	var ticks := 0
+	while not relic.looted and ticks < 120:
+		live_calm()
+		ticks += 1
+	hold(KEY_F, false)
+	# What was inside takes a moment to come over.
+	for k in 60:
+		live_calm()
+	var stats := main.guards.get_stats()
+	check(relic.looted and _count("sector_zero_astrolabe") == 1, "the vault gives up the %s" % Economy.get_item("sector_zero_astrolabe").name)
+	check(stats.thefts == 1 and stats.faction_hostile and stats.hostile > 0 and main.audio.in_tension, "and %d wardens come running" % stats.hostile)
+	ticks = 0
+	while main.inventory.total_item_count() > 0 and ticks < 3000:
+		tick()
+		main.creatures.reset()
+		ticks += 1
+	check(_said("You Were Defeated") and main.cur_floor == 0 and not main.guards.is_faction_hostile(), "standing about there costs the satchel after %.0f s" % (ticks * DT))
+
+
+func _foraging() -> void:
+	title("foraging")
+	main.reset_lab()
+	var kinds := {}
+	for plant in main.foraging.plants:
+		if kinds.has(plant.item_id):
+			continue
+		if not _stand_by(plant.node_id, Vector2(plant.position.x, plant.position.z), 0.8, 1.6):
+			continue
+		var item := Economy.get_item(plant.item_id)
+		var full := player.backpack.fill
+		var offered: bool = main.hud.prompt_panel.visible and main.hud.prompt_text.text == "[Hold F] Pick %s (%s)" % [item.name, Economy.RARITIES[item.rarity].label]
+		hold(KEY_F, true)
+		var ticks := 0
+		while not plant.picked and ticks < 90:
+			live_calm()
+			ticks += 1
+		var should: float = Foraging.HOLD[item.rarity]
+		var right := offered and absf(ticks * DT - should) < 0.05 and _count(plant.item_id) == 1 and _said("%s x1" % item.name) and player.backpack.fill > full
+		for k in 60:
+			live_calm()
+		right = right and _count("") == kinds.size() + 1
+		hold(KEY_F, false)
+		live_calm()
+		kinds[plant.item_id] = right
+		if not right:
+			note("%s: offered %s, %.2f s, %d in the satchel" % [plant.item_id, offered, ticks * DT, _count("")])
+	check(kinds.size() == Foraging.SPECIES.size() and not kinds.values().has(false), "one of each: %s" % ", ".join(kinds.keys()))
+	check(main.foraging.get_stats().picked == kinds.size(), "one press, one plant, and the backpack swells to %.2f" % player.backpack.fill)
+
+	main.vitals.health = 40.0
+	main.vitals.stamina = 20.0
+	var berries := main.inventory.slots.find_custom(func(s: Dictionary) -> bool: return s.get("item_id", "") == "duskberry_cluster")
+	tap(KEY_TAB)
+	main.inventory_ui.select_slot(berries)
+	main.inventory_ui.use_button.pressed.emit()
+	check(main.vitals.health == 50.0 and main.vitals.stamina == 55.0 and _count("duskberry_cluster") == 0, "Duskberries give 10 health and 35 stamina")
+	tap(KEY_TAB)
+	main.inventory.clear()
+	check(player.backpack.fill == 0.0, "an empty satchel hangs slack")
+
+	main.reset_lab()
+	var plant: Foraging.Plant = main.foraging.plants[0]
+	for filler: String in ["void_prism", plant.item_id]:
+		while main.inventory.add_item(filler).reason == "":
+			pass
+	var held := _count("")
+	_stand_by(plant.node_id, Vector2(plant.position.x, plant.position.z), 0.8, 1.6)
+	hold(KEY_F, true)
+	for k in 90:
+		live_calm()
+	hold(KEY_F, false)
+	live_calm()
+	check(_said("Satchel Full") and _count("") == held and (not plant.picked
+			or main.crystals.drops.any(func(d: Crystals.FragmentDrop) -> bool: return d.item_id == plant.item_id)),
+			"with a full one the find is not lost")
+
+
+## One tick with this creature alone about.
+func _alone(one: Creatures.Creature, aim: Variant = null, cast := false) -> void:
+	tick(Vector2.ZERO, false, aim, cast)
+	for other in main.creatures.creatures:
+		if other != one:
+			other.go_home()
+
+
+func _pickpocket() -> void:
+	title("light fingers")
+	main.reset_lab()
+	var thief: Creatures.Thief
+	for goblin in main.creatures.goblins:
+		if goblin.archetype == "thief" and goblin.region == "root_hollow":
+			thief = goblin
+	main.warp_to(2)
+	tick()
+	main.creatures.reset()
+	var at := stand_off(thief, 6.0)
+	if at == Vector2.INF:
+		check(false, "nowhere to wait for the thief")
+		return
+	# With its back to the nest.
+	var away := thief.at().direction_to(at)
+	player.teleport_to(ground(at.x, at.y), atan2(-away.x, -away.y))
+	rig.jump_to(player.visual_position())
+	main.inventory.add_item("void_prism", 1)
+	main.inventory.add_item("ash_scroll", 2)
+	var full := player.backpack.fill
+	var rustled := false
+	var ticks := 0
+	while thief.stolen_item.is_empty() and ticks < 2400:
+		_alone(thief)
+		rustled = rustled or player.backpack.is_rustling()
+		ticks += 1
+	check(rustled and thief.stolen_item.get("id", "") == "void_prism", "after %.0f s a hand is in the backpack, which rustles" % (ticks * DT))
+	check(_count("void_prism") == 0 and _count("ash_scroll") == 2 and player.backpack.fill < full, "the dearest thing in it is gone")
+	check(_said("Pickpocketed!") and main.creatures.get_active_thief_count() == 1, "and the wizard is told")
+	var cast := 0
+	while not thief.stolen_item.is_empty() and cast < 12:
+		cast += 1
+		main.vitals.mana = 100.0
+		_alone(thief, thief.position, true)
+		for k in 24:
+			_alone(thief, thief.position)
+	check(thief.stolen_item.is_empty() and _count("void_prism") == 1 and _said("Loot Recovered"), "bolt %d shakes it loose again" % cast)
+	check(main.creatures.get_active_thief_count() == 0 and is_equal_approx(player.backpack.fill, full), "and the backpack is as full as before")
+
+	main.reset_lab()
+	main.inventory.add_item("floppy_cipher", 1)
+	var before := _count("")
+	var taken := main._lose_to_thief(thief)
+	check(taken.is_empty() == not Economy.is_stealable("floppy_cipher") and _count("") == before - int(not taken.is_empty()), "what cannot be stolen stays")
+	main.inventory.clear()
+	check(main._lose_to_thief(thief).is_empty(), "and there is nothing in an empty satchel")
+
+
+func _raiders() -> void:
+	title("raiders")
+	main.reset_lab()
+	main.warp_to(6)
+	tick()
+	main.creatures.reset()
+	var raider: Creatures.Raider
+	for goblin in main.creatures.goblins:
+		if raider == null and goblin.archetype == "aggressive" and goblin.region == "briar_deep":
+			raider = goblin
+	var at := stand_off(raider, 6.0)
+	if at == Vector2.INF:
+		check(false, "nowhere to meet the raider")
+		return
+	player.teleport_to(ground(at.x, at.y), 0.0)
+	rig.jump_to(player.visual_position())
+	var ticks := 0
+	while main.vitals.health == 100.0 and ticks < 1200:
+		_alone(raider)
+		ticks += 1
+	check(main.vitals.health < 100.0 and main.audio.in_tension, "one in the briar strikes for %.0f after %.0f s, to tense music" % [100.0 - main.vitals.health, ticks * DT])
+	var cast := 0
+	while raider.hp > 0 and cast < 20:
+		cast += 1
+		main.vitals.reset()
+		_alone(raider, raider.position, true)
+		for k in 24:
+			_alone(raider, raider.position)
+	check(raider.hp <= 0, "and %d bolts put an end to it" % cast)
+
+
+func _far_waystone() -> void:
+	title("the waystone on the moor")
+	main.reset_lab()
+	var stones := main.regions.get_waystone_positions()
+	check(stones.size() == 2, "%d waystones" % stones.size())
+	main.warp_to(5)
+	wait(2)
+	main.inventory.add_item("cobalt_mirror", 1)
+	var done: int = main.ledger.expeditions_completed
+	check(_stand_by("waystone", Vector2(stones[1].x, stones[1].z), 1.8, 3.2), "the one in the highlands offers a way out too")
+	hold(KEY_F, true)
+	var ticks := 0
+	while not main.loot.is_extracted and ticks < 400:
+		live_calm()
+		ticks += 1
+	hold(KEY_F, false)
+	live_calm()
+	check(main.loot.waystone_pos.distance_to(stones[1]) < 0.5 and main.loot.is_extracted and main.ledger.expeditions_completed == done + 1
+			and main.inventory.used_slots() == 0 and main.hud.summary_panel.visible, "and takes the wizard home after %.1f s" % (ticks * DT))
+	check(player.backpack.fill == 0.0, "with an empty backpack")
+
+
+func _fresh_start() -> void:
+	title("R inside the castle")
+	main.reset_lab()
+	_stand_in(Vector3(18.0, 10.4, -16.5))
+	main.guards.report_theft(player.ground_pos, 3, "a test")
+	main.foraging.step(DT, main.foraging.plants[0].position, false)
+	main.foraging.step(1.0, main.foraging.plants[0].position, true)
+	main.inventory.add_item("ash_scroll", 5)
+	check(main.cur_floor == 3 and main.guards.is_faction_hostile() and main.foraging.get_stats().picked == 1 and not main.castle.is_part_shown("Roof"),
+			"up in the sanctum, hunted, with a plant picked and the roof off")
+	var seed_was := main.expedition_seed
+	tap(KEY_R)
+	check(main.cur_floor == 0 and main.castle.is_part_shown("Roof") and main.castle.is_part_shown("Floor3"), "R leads outside, and the castle is whole")
+	check(not main.guards.is_faction_hostile() and main.guards.get_stats().thefts == 0, "the wardens forget")
+	check(main.foraging.get_stats().picked == 0 and main.foraging.get_stats().total == 43, "all 43 plants have grown back")
+	check(main.creatures.get_stats().carrying == 0 and player.backpack.fill == 0.0, "nobody has stolen anything, and the backpack is empty")
+	main.expedition_seed = seed_was
+	main.reset_lab()
+
+
 func _sound() -> void:
 	title("sound")
 	var stats := main.audio.get_stats()
@@ -1309,11 +1777,11 @@ func _sound() -> void:
 				strays.append(str(voice.get_path()))
 	check(strays.is_empty(), "every voice belongs to CozyAudio %s" % ", ".join(strays))
 	var places := {}
-	for k in 4:
+	for k in 8:
 		main.warp_to(k)
 		wait(10)
 		places[main.audio.region] = main.audio.get_stats().active_beds.size() > 0
-	check(places.size() == 4 and places.values().all(func(on: bool) -> bool: return on), "and all four regions have their own air: %s" % ", ".join(places.keys()))
+	check(places.size() == 8 and places.values().all(func(on: bool) -> bool: return on), "and all eight regions have their own air: %s" % ", ".join(places.keys()))
 	main.reset_lab()
 
 
@@ -1329,6 +1797,9 @@ func _shots() -> void:
 		var frame := Vector2(main.world_viewport.size)
 		var missing: Array[String] = []
 		var spots: Dictionary = shot.shows.duplicate()
+		# The fen has risen between this overlook and the lake. The town still shows over it.
+		if shot.id == "07_citadel_valley_vista_ots":
+			spots.erase("lake")
 		if shot.mode != EYES:
 			spots["wizard"] = player.visual_position() + Vector3.UP * 0.9
 		for spot: String in spots:
@@ -1398,6 +1869,66 @@ func _showcase() -> void:
 	main.reset_lab()
 	main.set_style(Style.Style.HYBRID)
 	tick()
+
+
+## And for the pictures of the expanded world.
+func _phase5_showcase() -> void:
+	title("phase 5 shots")
+	check(Phase5.SHOTS.size() == 5, "%d shots" % Phase5.SHOTS.size())
+	root.size = Phase5.CAPTURE_SIZE
+	for shot in Phase5.SHOTS:
+		Phase5.pose(main, shot)
+		for left in range(shot.ticks, 0, -1):
+			Phase5.play(main, shot, left)
+		await process_frame
+		await process_frame
+		var hud := main.hud
+		var spots: Dictionary = shot.shows.duplicate()
+		for who: String in shot.meets:
+			spots[who] = _nearest_called(who)
+		if shot.mode == SHOULDER:
+			spots["backpack"] = player.backpack_world_position()
+		var missing: Array[String] = []
+		var covers: Array[Control] = [hud.panel, hud.banner, hud.vitals_panel, hud.prompt_panel]
+		covers.append_array(hud.toasts)
+		for spot: String in spots:
+			var at := in_window(spots[spot])
+			if rig.active_camera().is_position_behind(spots[spot]) \
+					or not Rect2(Vector2(60, 60), Vector2(Phase5.CAPTURE_SIZE) - Vector2(120, 120)).has_point(at):
+				missing.append("%s is out of the picture" % spot)
+			elif not is_clear(rig.active_camera().global_position, spots[spot], 1.5):
+				missing.append("%s is behind something" % spot)
+			for cover in covers:
+				if cover.visible and cover.get_global_rect().has_point(at):
+					missing.append("%s is under %s" % [spot, cover.name])
+		var ready: bool = rig.mode == shot.mode and rig.is_settled() and here().distance_to(Vector2(shot.at.x, shot.at.z)) < 0.25 \
+				and hud.vitals_panel.visible and player.backpack.fill > 0.5 and not main.guards.is_faction_hostile()
+		var level := main.castle.current_floor_for(shot.at)
+		if level > 0:
+			ready = ready and main.cur_floor == level and hud.banner_info.text == main.castle.get_floor_label(level)
+		if shot.hold > 0:
+			ready = ready and hud.prompt_text.text.begins_with("[Hold F] Pick") and hud.prompt_bar.visible
+		check(ready and missing.is_empty(), "%s shows %s" % [shot.id, ", ".join(spots.keys())])
+		for line in missing:
+			note(line)
+		if not ready:
+			note("wizard at %s on floor %d, banner '%s', prompt '%s'" % [player.ground_pos, main.cur_floor, hud.banner_info.text, hud.prompt_text.text])
+	root.size = WINDOW
+	main.reset_lab()
+	main.set_style(Style.Style.HYBRID)
+	tick()
+
+
+## Chest high on the warden of that title, or on the nearest goblin of that archetype.
+func _nearest_called(who: String) -> Vector3:
+	var warden := _warden(who)
+	if warden != null:
+		return warden.position + Vector3.UP
+	var best := Vector3.INF
+	for goblin in main.creatures.goblins:
+		if goblin.archetype == who and goblin.position.distance_to(player.ground_pos) < best.distance_to(player.ground_pos):
+			best = goblin.position + Vector3.UP * 0.6
+	return best
 
 
 func _sum_of(items: Dictionary) -> int:

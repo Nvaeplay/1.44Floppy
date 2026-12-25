@@ -18,6 +18,7 @@ const MOTES := 8
 const SPENT_GLOW := 0.03
 const CLEARANCE := 0.45             ## open ground a formation asks for around it
 const SEARCH := 4.5                 ## how far from its anchor it may settle for that
+const STOREY := 1.8                 ## what stands this far above or below is on another floor
 const VARIATION := 0.2
 const PHOSPHOR := Color("#22B86B")
 const PHOSPHOR_LIGHT := Color("#68FFAE")
@@ -84,6 +85,19 @@ const ASTRAL_SPOTS: Array[Dictionary] = [
 	{"id": "astral_cliff", "region": "root_hollow", "at": Vector2(-15.8, -14.2)},
 	{"id": "astral_grotto", "region": "waystone_cove", "at": Vector2(-16.2, 16.5)},
 ]
+
+## These join in when setup() is given the castle's anchors.
+const OUTER_SLOTS: Array[Dictionary] = [
+	{"id": "fen_garden", "region": "emerald_fen", "at": Vector2(29.0, 20.5), "kind": "verdant_shard", "sure": true},
+	{"id": "fen_bank", "region": "emerald_fen", "at": Vector2(24.0, 7.0), "kind": "miststone", "sure": false},
+	{"id": "highland_ledge", "region": "oracle_highlands", "at": Vector2(33.5, -33.0), "kind": "aetherite", "sure": true},
+	{"id": "briar_camp", "region": "briar_deep", "at": Vector2(-32.0, -5.2), "kind": "verdant_shard", "sure": false},
+	{"id": "briar_grotto", "region": "briar_deep", "at": Vector2(-25.0, -24.5), "kind": "voidglass", "sure": true},
+	{"id": "ruins_shore", "region": "sunken_ruins", "at": Vector2(2.4, 21.4), "kind": "aetherite", "sure": false},
+]
+## Where the castle stands now. What the old citadel had in there gives way to the anchors.
+const CASTLE := Rect2(8.0, -28.0, 20.0, 16.0)
+const CASTLE_REGION := "citadel"
 
 const CRYSTAL_SHADER := "shader_type spatial;
 render_mode cull_back;
@@ -207,7 +221,13 @@ var bursts: Array[Burst] = []
 var beam: Beam
 var expedition_seed := 0
 var reveal := 0.0
+## For fragments that burst upstairs. The same as CozyPlayer's: each also gets the height it
+## is asked about, and the height may answer NAN for the ground.
+var height_3d_fn := Callable()
+var walkable_3d_fn := Callable()
+var blocked_3d_fn := Callable()
 
+var _extra_anchors: Array = []
 var _ground := Callable()
 var _walkable := Callable()
 var _blocked := Callable()
@@ -515,10 +535,14 @@ func _init() -> void:
 
 
 ## ground_fn(x, z) -> float, walkable_fn(x, z) -> bool, blocked_fn(x, z, radius) -> bool.
-func setup(ground_fn: Callable, walkable_fn := Callable(), blocked_fn := Callable()) -> void:
+## `extra_anchors` are the castle's: {id, pos, floor, tier}, `tier` being a kind of crystal.
+## They stand exactly at `pos`, and the outer regions' crystals come with them.
+func setup(ground_fn: Callable, walkable_fn := Callable(), blocked_fn := Callable(), run_seed := 0, extra_anchors: Array = []) -> void:
 	_ground = ground_fn
 	_walkable = walkable_fn
 	_blocked = blocked_fn
+	expedition_seed = run_seed
+	_extra_anchors = extra_anchors
 	if beam == null:
 		beam = Beam.new(_shader("beam", BEAM_SHADER), spark_mesh())
 		add_child(beam)
@@ -532,7 +556,10 @@ func spawn_expedition(run_seed: int) -> void:
 	clear()
 	expedition_seed = run_seed
 	_rng.seed = hash([run_seed, "crystals"])
-	for slot in SLOTS:
+	var slots := SLOTS
+	if not _extra_anchors.is_empty():
+		slots = SLOTS.filter(func(slot: Dictionary) -> bool: return not CASTLE.has_point(slot.at)) + OUTER_SLOTS
+	for slot in slots:
 		var kind: String = slot.kind
 		var roll := _rng.randf()
 		var up := _rng.randf() < 0.4
@@ -540,6 +567,8 @@ func spawn_expedition(run_seed: int) -> void:
 			kind = _neighbour(kind, up)
 		_grow(slot, kind)
 	_grow(ASTRAL_SPOTS[_rng.randi_range(0, ASTRAL_SPOTS.size() - 1)], "astral_heart")
+	for anchor: Dictionary in _extra_anchors:
+		_grow({"id": anchor.id, "region": CASTLE_REGION, "pos": anchor.pos}, anchor.tier)
 	_apply_awake()
 	set_reveal(reveal)
 
@@ -578,8 +607,11 @@ func _grow(slot: Dictionary, kind: String) -> void:
 	crystal._phase = _rng.randf() * TAU
 	crystal.scale = Vector3.ONE * _rng.randf_range(0.94, 1.08)
 	crystal.rotation.y = _rng.randf() * TAU
-	var at: Vector2 = slot.at if slot.get("seat", false) else _open_spot(slot.at, CLEARANCE)
-	crystal.position = Vector3(at.x, _lowest(at, 0.3), at.y)
+	if slot.has("pos"):
+		crystal.position = slot.pos
+	else:
+		var at: Vector2 = slot.at if slot.get("seat", false) else _open_spot(slot.at, CLEARANCE)
+		crystal.position = Vector3(at.x, _lowest(at, 0.3), at.y)
 
 	crystal.ink = _crystal_ink(spec, crystal._phase)
 	crystal.shards = _piece("Shards", _formation(kind, false), crystal.ink)
@@ -682,7 +714,7 @@ func _shatter(crystal: Crystal, on_event_fn: Callable) -> void:
 	var first := _rng.randf() * TAU
 	for i in crystal.fragments:
 		var drop := _drop(crystal.spec.item_id, 1, crystal.rarity, crystal.spec.value, crystal.region, _ink_for(crystal.kind))
-		drop.toss(heart, _landing(crystal.at(), first + TAU * i / crystal.fragments))
+		drop.toss(heart, _landing(crystal.position, first + TAU * i / crystal.fragments))
 	_say(on_event_fn, "shatter", crystal.rarity, heart)
 
 
@@ -711,14 +743,19 @@ func _nearest(player_pos: Vector3, reach: float) -> Crystal:
 	var best: Crystal = null
 	var least := reach
 	for crystal in crystals:
-		if crystal.awake and not crystal.spent and _gap(crystal, player_pos) <= least:
+		if crystal.awake and not crystal.spent and _gap(crystal, player_pos) <= least and _is_level(crystal, player_pos):
 			best = crystal
 			least = _gap(crystal, player_pos)
 	return best
 
 
 func _is_in_reach(crystal: Crystal, player_pos: Vector3) -> bool:
-	return crystal != null and crystal.awake and not crystal.spent and _gap(crystal, player_pos) <= REACH
+	return crystal != null and crystal.awake and not crystal.spent and _gap(crystal, player_pos) <= REACH 		and _is_level(crystal, player_pos)
+
+
+## Only the castle has floors above one another.
+func _is_level(thing: Node3D, player_pos: Vector3) -> bool:
+	return _extra_anchors.is_empty() or absf(thing.position.y - player_pos.y) <= STOREY
 
 
 static func _gap(thing: Node3D, player_pos: Vector3) -> float:
@@ -743,7 +780,7 @@ func spawn_drop(item_id: String, qty: int, rarity: String, pos: Vector3, value :
 	var ink := _ink_for(kind) if kind != "" else _crystal_ink({"color": RARITY_COLORS[rarity], "core": RARITY_COLORS[rarity]}, 0.0)
 	var drop := _drop(item_id, qty, rarity, value if kind == "" else int(CRYSTALS[kind].value), "", ink)
 	drop.refused = true
-	drop.toss(pos + Vector3.UP * 0.8, _landing(Vector2(pos.x, pos.z), _rng.randf() * TAU))
+	drop.toss(pos + Vector3.UP * 0.8, _landing(pos, _rng.randf() * TAU))
 	return drop
 
 
@@ -775,7 +812,7 @@ func _step_drops(dt: float, player_pos: Vector3, on_event_fn: Callable, on_picku
 		drop.pose(dt)
 		if not drop.has_landed():
 			continue
-		if _gap(drop, player_pos) > COLLECT_REACH:
+		if _gap(drop, player_pos) > COLLECT_REACH or not _is_level(drop, player_pos):
 			drop.refused = false
 			continue
 		if drop.refused:
@@ -804,7 +841,15 @@ func _step_drops(dt: float, player_pos: Vector3, on_event_fn: Callable, on_picku
 
 # Where things stand
 
-func _is_open(at: Vector2, radius: float) -> bool:
+## The floor by way of height_3d_fn, or the ground where that has no answer.
+func _height(at: Vector2, ref_y: float) -> float:
+	var y: float = height_3d_fn.call(at.x, at.y, ref_y) if height_3d_fn.is_valid() else NAN
+	return _ground.call(at.x, at.y) if is_nan(y) else y
+
+
+func _is_open(at: Vector2, radius: float, ref_y := NAN) -> bool:
+	if not is_nan(ref_y) and walkable_3d_fn.is_valid() and blocked_3d_fn.is_valid():
+		return walkable_3d_fn.call(at.x, at.y, ref_y) and not blocked_3d_fn.call(at.x, at.y, radius, ref_y)
 	return (not _walkable.is_valid() or _walkable.call(at.x, at.y)) \
 		and (not _blocked.is_valid() or not _blocked.call(at.x, at.y, radius))
 
@@ -822,17 +867,18 @@ func _open_spot(anchor: Vector2, radius: float) -> Vector2:
 
 
 ## Where a fragment comes to rest: beside `center`, turned aside from whatever stands there.
-func _landing(center: Vector2, turn: float) -> Vector3:
-	var here: float = _ground.call(center.x, center.y)
+func _landing(from: Vector3, turn: float) -> Vector3:
+	var center := Vector2(from.x, from.z)
+	var here := _height(center, from.y)
 	var spot := center + Vector2.from_angle(turn) * 0.95
 	for k in 16:
 		# Left and right by turns, further every time.
 		var aside := turn + TAU / 16.0 * ((k + 1) / 2) * (1 if k % 2 == 1 else -1)
 		var at := center + Vector2.from_angle(aside) * (0.95 + 0.02 * k)
-		if _is_open(at, 0.2) and absf(_ground.call(at.x, at.y) - here) < 0.4:
+		if _is_open(at, 0.2, here) and absf(_height(at, here) - here) < 0.4:
 			spot = at
 			break
-	return Vector3(spot.x, _ground.call(spot.x, spot.y), spot.y)
+	return Vector3(spot.x, _height(spot, here), spot.y)
 
 
 func _lowest(at: Vector2, radius: float) -> float:

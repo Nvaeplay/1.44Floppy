@@ -44,9 +44,12 @@ const CRYSTAL_TYPES := {
 	},
 }
 
-const CATEGORIES: Array[String] = ["crystal", "relic", "scroll", "consumable", "artifact"]
+const CATEGORIES: Array[String] = ["crystal", "relic", "scroll", "consumable", "artifact", "forage"]
+## What nimble fingers can lift from a satchel. Bottles clink, so thieves leave them.
+const STEALABLE: Array[String] = ["crystal", "relic", "scroll", "artifact", "forage"]
 
 ## `effect` holds what using one restores: any of mana, stamina, health.
+## Foraged food says `heal` where bottles say `health`; both are hit points.
 const ITEMS := {
 	# Crystal fragments. Value and weight match CRYSTAL_TYPES.
 	"frag_miststone": {
@@ -169,6 +172,78 @@ const ITEMS := {
 		"description": "A square golden seal, three and a half inches wide. Behind its sliding shutter, a whole world.",
 		"uses": ["Merchant Sale", "Master Relic", "Ancient Knowledge"] as Array[String], "usable": false, "effect": {},
 	},
+	# Growing things, picked by hand.
+	"twilight_cap": {
+		"id": "twilight_cap", "name": "Twilight Cap Mushroom", "rarity": "common", "category": "forage",
+		"value": 14, "weight": 0.25, "max_stack": 8, "icon_glyph": "♠",
+		"description": "Opens at dusk, never at dawn. Tastes of pepper and rain, and mends small hurts.",
+		"uses": ["Consume (+20 HP)", "Alchemy", "Camp Broth", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 20.0},
+	},
+	"moonveil_shroom": {
+		"id": "moonveil_shroom", "name": "Moonveil Mushroom", "rarity": "uncommon", "category": "forage",
+		"value": 38, "weight": 0.3, "max_stack": 6, "icon_glyph": "☾",
+		"description": "Its pale veil brightens with the moon, even down here where no moon can reach.",
+		"uses": ["Consume (+38 HP)", "Restorative Brew", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 38.0},
+	},
+	"silverleaf_herb": {
+		"id": "silverleaf_herb", "name": "Silverleaf Herb", "rarity": "common", "category": "forage",
+		"value": 18, "weight": 0.15, "max_stack": 10, "icon_glyph": "❧",
+		"description": "Cool on a burn. Every leaf forks in two, and each of those forks in two again.",
+		"uses": ["Consume (+24 HP)", "Healing Salve", "Herbalism", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 24.0},
+	},
+	"duskberry_cluster": {
+		"id": "duskberry_cluster", "name": "Duskberries", "rarity": "common", "category": "forage",
+		"value": 12, "weight": 0.2, "max_stack": 10, "icon_glyph": "⁂",
+		"description": "Tart enough to wake the dead tired. They always grow in bunches of eight.",
+		"uses": ["Consume (+10 HP, +35 Stamina)", "Trail Ration", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 10.0, "stamina": 35.0},
+	},
+	"starbloom_lily": {
+		"id": "starbloom_lily", "name": "Starbloom Lily", "rarity": "rare", "category": "forage",
+		"value": 75, "weight": 0.2, "max_stack": 5, "icon_glyph": "✺",
+		"description": "It turns to face a star that is on no chart. Every lily picks the same one.",
+		"uses": ["Potion Reagent", "Arcane Brew", "Merchant Sale"] as Array[String], "usable": false,
+		"effect": {},
+	},
+	"aether_fern": {
+		"id": "aether_fern", "name": "Glowing Aether Fern", "rarity": "epic", "category": "forage",
+		"value": 145, "weight": 0.25, "max_stack": 4, "icon_glyph": "☘",
+		"description": "Uncurls toward spellwork. Held to the ear, it hums the note of a waking staff.",
+		"uses": ["Consume (+35 Mana)", "Mana Infusion", "Staff Focus", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"mana": 35.0},
+	},
+	"gloomroot_tuber": {
+		"id": "gloomroot_tuber", "name": "Secluded Gloomroot", "rarity": "rare", "category": "forage",
+		"value": 90, "weight": 0.45, "max_stack": 5, "icon_glyph": "♆",
+		"description": "Dug from where no light goes, yet warm. Its veins blink slowly, one after another.",
+		"uses": ["Consume (+25 HP, +20 Mana)", "Deep Tonic", "Merchant Sale"] as Array[String], "usable": true,
+		"effect": {"heal": 25.0, "mana": 20.0},
+	},
+	# Treasures of the castle's upper floors.
+	"oracle_codex_folio": {
+		"id": "oracle_codex_folio", "name": "Oracle Codex Folio", "rarity": "rare", "category": "scroll",
+		"value": 165, "weight": 0.8, "max_stack": 2, "icon_glyph": "▨",
+		"description": "Loose leaves from the upper library. The forbidden part is in the margins, in haste.",
+		"uses": ["Spell Study", "Spell Upgrade", "Merchant Sale"] as Array[String], "usable": false,
+		"effect": {},
+	},
+	"astral_ward_grimoire": {
+		"id": "astral_ward_grimoire", "name": "Astral Ward Grimoire", "rarity": "epic", "category": "scroll",
+		"value": 310, "weight": 1.9, "max_stack": 1, "icon_glyph": "▩",
+		"description": "The Oracle's own spellbook, warded shut. It asks who you are, and waits for the answer.",
+		"uses": ["Ward Crafting", "Spell Upgrade", "Merchant Sale"] as Array[String], "usable": false,
+		"effect": {},
+	},
+	"sector_zero_astrolabe": {
+		"id": "sector_zero_astrolabe", "name": "Sector-Zero Astrolabe", "rarity": "legendary", "category": "artifact",
+		"value": 620, "weight": 2.4, "max_stack": 1, "icon_glyph": "⊕",
+		"description": "Gold rings round an empty middle. It charts no sky, only the place where all begins.",
+		"uses": ["Master Relic", "Ancient Knowledge", "Merchant Sale"] as Array[String], "usable": false,
+		"effect": {},
+	},
 }
 
 const SATCHELS: Array[Dictionary] = [
@@ -218,6 +293,20 @@ static func sell_price(item_id: String, qty := 1) -> int:
 		return 0
 	var item: Dictionary = ITEMS[item_id]
 	return roundi(item.value * RARITIES[item.rarity].sell_mult) * maxi(qty, 0)
+
+
+## Everything that grows wild, in catalog order.
+static func get_forage_items() -> Array[String]:
+	var found: Array[String] = []
+	for id: String in ITEMS:
+		if ITEMS[id].category == "forage":
+			found.append(id)
+	return found
+
+
+## Can a thief take it out of the satchel? False for something unknown.
+static func is_stealable(item_id: String) -> bool:
+	return ITEMS.has(item_id) and ITEMS[item_id].category in STEALABLE
 
 
 ## Two to four different finds, each {item_id, qty}. The same rng state gives the same chest.

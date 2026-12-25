@@ -18,26 +18,41 @@ const FIELDS: Array[String] = ["id", "category", "bus", "spatial", "loop", "vari
 const CATEGORIES: Array[String] = ["environment", "movement", "magic", "crystal", "loot", "extraction"]
 const CUES := {
 	"environment": ["amb_sanctuary_wind", "amb_root_hollow_woods", "amb_citadel_stone", "amb_waystone_cove",
-		"amb_waterfall_rush", "amb_crystal_hum", "amb_brazier_fire"],
+		"amb_waterfall_rush", "amb_crystal_hum", "amb_brazier_fire", "amb_emerald_fen", "amb_oracle_highlands",
+		"amb_briar_deep", "amb_sunken_ruins", "amb_castle_interior", "oracle_hum"],
 	"movement": ["step_stone", "step_grass", "step_dirt", "step_wood", "step_water", "cloth_rustle", "breath_exert",
 		"breath_exhausted"],
 	"magic": ["spell_bolt_cast", "spell_surge_cast", "spell_bolt_impact", "spell_shield_up", "spell_shield_block",
 		"spell_no_mana", "enemy_skel_step", "enemy_skel_telegraph", "enemy_skel_attack", "enemy_skel_hit",
-		"enemy_skel_collapse", "enemy_goblin_rummage", "enemy_goblin_scurry"],
+		"enemy_skel_collapse", "enemy_goblin_rummage", "enemy_goblin_scurry", "guard_halt", "guard_aggro", "guard_clash",
+		"goblin_thief_rustle", "goblin_pickpocket_snatch", "goblin_loot_recover", "goblin_war_cry", "goblin_rush_slash"],
 	"crystal": ["crystal_hum_near", "crystal_siphon_start", "crystal_siphon_pulse", "crystal_crack", "crystal_shatter",
 		"crystal_pickup"],
 	"loot": ["chest_open", "loot_common", "loot_uncommon", "loot_rare", "loot_epic", "loot_legendary", "inv_open",
-		"inv_close", "inv_stack", "inv_drop", "inv_full"],
+		"inv_close", "inv_stack", "inv_drop", "inv_full", "forage_pick", "consume_eat", "lore_read"],
 	"extraction": ["extract_start", "extract_loop", "extract_threat", "extract_complete"],
+}
+## The Phase 5 cues: [bus, loop, max_distance, duration_sec]
+const PHASE5 := {
+	"amb_emerald_fen": ["Ambience", true, 0.0, 16.0], "amb_oracle_highlands": ["Ambience", true, 0.0, 16.0],
+	"amb_briar_deep": ["Ambience", true, 0.0, 16.0], "amb_sunken_ruins": ["Ambience", true, 0.0, 16.0],
+	"amb_castle_interior": ["Ambience", true, 0.0, 16.0], "oracle_hum": ["Ambience", true, 16.0, 8.0],
+	"forage_pick": ["SFX", false, 14.0, 0.6], "consume_eat": ["SFX", false, 0.0, 0.7], "lore_read": ["UI", false, 0.0, 0.9],
+	"guard_halt": ["SFX", false, 22.0, 0.8], "guard_aggro": ["SFX", false, 28.0, 1.0], "guard_clash": ["SFX", false, 26.0, 0.6],
+	"goblin_thief_rustle": ["SFX", false, 16.0, 0.7], "goblin_pickpocket_snatch": ["SFX", false, 0.0, 0.9],
+	"goblin_loot_recover": ["SFX", false, 20.0, 0.9], "goblin_war_cry": ["SFX", false, 28.0, 0.9],
+	"goblin_rush_slash": ["SFX", false, 22.0, 0.5],
 }
 const TAKES := {"step_stone": 3, "step_grass": 3, "step_dirt": 3, "step_wood": 3, "step_water": 2,
 	"spell_bolt_cast": 2, "spell_bolt_impact": 2, "crystal_crack": 3}
 const TIERS: Array[String] = ["common", "uncommon", "rare", "epic", "legendary"]
 const REGIONS := {"sanctuary": "amb_sanctuary_wind", "citadel": "amb_citadel_stone",
-	"root_hollow": "amb_root_hollow_woods", "waystone_cove": "amb_waystone_cove"}
+	"root_hollow": "amb_root_hollow_woods", "emerald_fen": "amb_emerald_fen", "oracle_highlands": "amb_oracle_highlands",
+	"briar_deep": "amb_briar_deep", "sunken_ruins": "amb_sunken_ruins", "waystone_cove": "amb_waystone_cove"}
 const EAR := Vector3(0, 1.5, 0)
 const NEAR := Vector3(1, 0, 1)
 const FIRE := Vector3(-2, 1, 0)
+const ORB := Vector3(3, 2, -1)
 
 
 class Watch extends Logger:
@@ -89,6 +104,7 @@ func _run() -> void:
 	_check_sounds(audio)
 	_check_buses()
 	_check_regions()
+	_check_indoors()
 	_check_events()
 	_check_breathing()
 	_check_crystal()
@@ -140,6 +156,13 @@ func _check_manifest() -> void:
 		var missing: Array = CUES[category].filter(func(id: String) -> bool: return by_id.get(id, {}).get("category") != category)
 		check(missing.is_empty(), "%s has all %d asked for %s" % [category, CUES[category].size(), missing])
 	check(TAKES.keys().all(func(id: String) -> bool: return by_id[id].variations == TAKES[id]), "variations are as asked")
+	wrong.clear()
+	for id: String in PHASE5:
+		var row: Dictionary = by_id.get(id, {})
+		if [row.get("bus"), row.get("loop"), row.get("max_distance"), row.get("duration_sec")] != PHASE5[id]:
+			wrong.append(id)
+	check(wrong.is_empty() and rows.size() == 68, "all %d Phase 5 cues are as asked %s" % [PHASE5.size(), wrong])
+	check(REGIONS.size() == 8 and Audio.REGION_BEDS == REGIONS, "all %d regions have a bed" % REGIONS.size())
 
 
 func _check_build(view: SubViewport) -> void:
@@ -256,6 +279,47 @@ func _check_regions() -> void:
 	check(audio.get_node("Ear").position == EAR, "the ear follows the listener")
 
 
+## The castle turns the region down and brings up its own beds.
+func _check_indoors() -> void:
+	title("indoors")
+	var outside: Audio.Bed = audio.beds.amb_citadel_stone
+	var hall: Audio.Bed = audio.beds.amb_castle_interior
+	var orb: Audio.Bed = audio.beds.oracle_hum
+	audio._clock = 0.0 # The swell is the same both times, so the two levels compare.
+	_steps(200, "citadel")
+	check(hall.gain == 0.0 and orb.gain == 0.0, "nothing of the castle outdoors")
+	var full := outside.gain
+	audio.set_indoor_floor(1, ORB)
+	audio._clock = 0.0
+	var jump := 0.0
+	for k in 200:
+		var was := outside.gain
+		_steps(1, "citadel")
+		jump = maxf(jump, absf(outside.gain - was))
+		if k == 20:
+			check(hall.gain > 0.0 and hall.gain < 1.0 and outside.gain < full, "the hall fades in as the region fades down")
+	check(jump < 0.02, "without a jump")
+	var drop := linear_to_db(outside.gain / full)
+	check(outside.player.playing and absf(drop + 10.0) < 0.1, "the region is at %.1f dB" % drop)
+	for floor_idx: int in [1, 2, 3]:
+		audio.set_indoor_floor(floor_idx, ORB)
+		_steps(150, "citadel")
+		check(hall.gain == 1.0 and hall.player.playing and orb.gain == (1.0 if floor_idx == 3 else 0.0),
+			"floor %d has the hall %s" % [floor_idx, "and the orb" if floor_idx == 3 else "alone"])
+	check(orb.player.position == ORB and orb.player.playing, "the orb hums where it hangs")
+	_steps(150, "emerald_fen")
+	check(audio.beds.amb_emerald_fen.gain > 0.0 and audio.beds.amb_emerald_fen.gain < 0.4 and outside.gain == 0.0, "another region is as quiet")
+	audio.set_indoor_floor(2)
+	_steps(150, "citadel")
+	check(orb.gain == 0.0 and hall.gain == 1.0, "the orb stays behind on the way down")
+	audio.set_indoor_floor(3)
+	_steps(90, "citadel")
+	check(orb.player.position.is_equal_approx(Vector3(18.0, 11.4, -20.0)), "and is in the sanctum unless told otherwise")
+	audio.set_indoor_floor(0)
+	_steps(200, "citadel")
+	check(hall.gain == 0.0 and not hall.player.playing and orb.gain == 0.0 and outside.gain > 0.7, "outdoors the region is back, alone")
+
+
 ## Every event of the contract, each of which must play a sound.
 func _check_events() -> void:
 	title("events")
@@ -281,6 +345,15 @@ func _check_events() -> void:
 	for pair: Array in [["goblin_scurry", "enemy_goblin_scurry"], ["goblin_rummage", "enemy_goblin_rummage"],
 			["step", "step_grass"], ["hit", "enemy_goblin_scurry"]]:
 		_plays("goblin %s" % pair[0], func() -> void: audio.play_creature_event(pair[0], "goblin", NEAR), pair[1])
+	for pair: Array in [["thief_rustle", "goblin_thief_rustle"], ["pickpocket", "goblin_pickpocket_snatch"],
+			["loot_recover", "goblin_loot_recover"], ["war_cry", "goblin_war_cry"], ["rush_slash", "goblin_rush_slash"]]:
+		_plays("goblin %s" % pair[0], func() -> void: audio.play_creature_event(pair[0], "goblin", NEAR), pair[1])
+	_plays("a theft far from the ear", func() -> void: audio.play_creature_event("pickpocket", "goblin", EAR + Vector3(500, 0, 0)), "goblin_pickpocket_snatch")
+	for pair: Array in [["halt", "guard_halt"], ["aggro", "guard_aggro"], ["clash", "guard_clash"], ["step", "step_stone"],
+			["hit", "guard_clash"], ["collapse", "guard_clash"]]:
+		_plays("guard %s" % pair[0], func() -> void: audio.play_guard_event(pair[0], NEAR), pair[1])
+	for pair: Array in [["pick", "forage_pick"], ["consume", "consume_eat"], ["lore", "lore_read"]]:
+		_plays("forage %s" % pair[0], func() -> void: audio.play_forage_event(pair[0], NEAR), pair[1])
 	var before := audio.events_fired
 	for k in 4:
 		audio.play_footstep("stone", Vector3(k, 0, 0), true)
@@ -509,6 +582,8 @@ func _check_bare(view: SubViewport) -> void:
 	var stats := audio.get_stats()
 	check(stats.loaded_external + stats.music_loaded + stats.voices_loaded + stats.cyber_loaded == 0 and stats.procedural_fallbacks == stats.manifest_cues, "everything is synthesized")
 	check(stats.bake_ms < BAKE_LIMIT_MS, "baked in %.1f ms" % stats.bake_ms)
+	var long := PHASE5.keys().filter(func(id: String) -> bool: return PHASE5[id][1] and audio._cues[id].streams[0].get_length() > 2.01)
+	check(long.is_empty(), "the Phase 5 loops are short %s" % [long])
 	_check_sounds(audio)
 	_check_music()
 	_check_ascii()
@@ -521,11 +596,13 @@ func _check_bare(view: SubViewport) -> void:
 func _check_time() -> void:
 	title("time")
 	_time("quiet tick", func(_k: int) -> void: audio.step(TICK, EAR, "sanctuary"))
+	audio.set_indoor_floor(3, ORB)
 	_time("tick with every loop going", func(k: int) -> void:
 		audio.update_breathing(TICK, 0.1, k % 400 < 200)
 		audio.update_crystal_audio(TICK, 1.0, "epic", true, fposmod(k * 0.005, 1.0), NEAR)
 		audio.update_extraction_audio(TICK, true, fposmod(k * 0.002, 1.0), true, NEAR)
-		audio.step(TICK, EAR, REGIONS.keys()[(k / 300) % 4], 1.0, FIRE))
+		audio.step(TICK, EAR, REGIONS.keys()[(k / 300) % REGIONS.size()], 1.0, FIRE))
+	audio.set_indoor_floor(0)
 	_time("a footstep and a bolt", func(_k: int) -> void:
 		audio.play_footstep("stone", NEAR, true)
 		audio.play_spell_event("cast", "arcane_bolt", NEAR))
@@ -544,6 +621,11 @@ func _fire_everything() -> void:
 	audio.play_loot_event("discover", "rare", NEAR)
 	audio.play_ui_event("click")
 	audio.play_creature_event("step", "skeleton", NEAR)
+	audio.play_creature_event("pickpocket", "goblin", NEAR)
+	audio.play_guard_event("halt", NEAR)
+	audio.play_forage_event("consume")
+	audio.set_indoor_floor(3, ORB)
+	audio.set_indoor_floor(0)
 	audio.update_extraction_audio(TICK, true, 0.5, true, NEAR)
 	audio.update_extraction_audio(TICK, false, 0.0, false, NEAR)
 	audio.set_tension_active(true)

@@ -2,12 +2,12 @@
 
 > **Purpose:** Single source of truth for model transitions, overnight `/goal` continuity, and quota-reset handoffs. Update this file at the end of every completed wave or model switch so no context is lost and no work is duplicated.
 
-- **Last Updated:** 2026-12-24 21:06 (local)
-- **Active Phase:** **Phase 4 — Magical Extraction Gameplay Loop + Dev Audio Lab COMPLETE, GPU-VERIFIED & MERGED TO `main` (`v0.4-extraction-loop`)!** Full extraction loop + 4-style live Dev Audio Lab (`N` music cycler, `[G]`-linked/overrideable ASCII audio modes, 6 voice lines, 26 live ElevenLabs Wave 1 Pilot `.mp3` files) verified across all 9 test suites on **NVMe `C:`** (`C:\Users\edbeltran\AppData\Local\Programs\1.44Floppy\game`, `0` errors) and live **RTX 3070 Ti `1920×1080` Vulkan** (`0` engine errors; `build/floppy.exe` untouched at `91,648` B / `5.24%`).
+- **Last Updated:** 2026-12-24 22:58 (local)
+- **Active Phase:** **Phase 5 (4× World Expansion, 3-Floor Explorable Castle, Lore/Oracles, Neutral Guards, Interactive Foraging, Visible 4-Tier Wizard Backpack, 3 Goblin Archetypes & Phase 5 Spatial Audio) COMPLETE & GPU-VERIFIED!** All **12 automated suites (`2,353` checks, `0` errors)** verified off **NVMe `C:`**, all **5 RTX 3070 Ti `1920×1080` Vulkan** showcase frames visually inspected (`0` engine errors), `build/floppy.exe` untouched (`91,648` B / `5.24%`). Phase 6 Game Design Spec (`docs/GAME_DESIGN_SPEC.md`), Roadmap (`docs/PHASE6_ROADMAP.md`), and `/goal` Prompt (`prompts/PHASE6_GOAL_PROMPT.md`) locked via `/grill-me` interview!
 - **Version Control & NVMe `C:` Deploy:**
   - Public GitHub repo: `https://github.com/Nvaeplay/1.44Floppy`
-  - Tags: `v0.3-cozy-lab-baseline` (`5fa94c5`) → `v0.4-extraction-loop` (merged onto `main`)
-  - Runtime profile & optional `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo). ElevenCreative MCP removed from project; Python REST pipeline (`generate_elevenlabs_sfx.py` / `generate_elevenlabs_pilot.py`) active (`2,249 / 131,000` Creator credits used).
+  - Tags: `v0.3-cozy-lab-baseline` (`5fa94c5`) → `v0.4-extraction-loop` (`4f7beb3` on `main`) → `feat/phase5-world-castle-expansion` (Phase 5 + Phase 6 Design Spec pushed)
+  - Runtime profile & `.env` stored strictly on `C:` under `%LOCALAPPDATA%\1.44Floppy\` (never inside repo). ElevenCreative MCP removed; Python REST pipeline active (`2,249 / 131,000` Creator credits used).
 - **Preserved Scenes (100% Untouched):**
   - `game/diorama/diorama.tscn` (original art-reference diorama)
   - `game/province/province.tscn` (640 m Bright Sands province + West Bank Beauty Slice)
@@ -77,8 +77,17 @@
 
 - **Dev Audio Lab & Wave 1 ElevenLabs Pilot (`docs/AUDIO_CREATIVE_DIRECTION.md`, `generate_elevenlabs_pilot.py`, `cozy_audio.gd`, `cozy_inventory_ui.gd`, `cozy_main.gd`):** 4 live-switchable music styles (`N` hotkey + `Tab` strip: `Sparse`, `Melodic`, `Dungeon Synth`, `Tension/Silent`), `[G]`-linked + overrideable ASCII audio mode (`Auto`/`Organic`/`Fracture`/`Cyber-Occult`), 6 character voices (`Voice Test`), 26 live `.mp3` files generated (`2,249` credits used), verified on NVMe `C:` (`verify_cozy_audio` `215` ok, `verify_cozy_ui` `223` ok, `verify_cozy_lab` `221` ok) and RTX 3070 Ti Vulkan (`0` errors).
 
+## Completed Phase 5 Deliverables (`feat/phase5-world-castle-expansion` — 12/12 NVMe `C:` Suites = `2,353` Checks, 0 Errors)
+- **4× Playable World Expansion (`cozy_layout.gd`, `cozy_regions.gd`, `cozy_horizon.gd`, `verify_cozy_world.gd` — `186` ok):** Expanded `44 m × 44 m` → **`88 m × 88 m`** (`4,028.8 m²` walkable + `320 m²` Castle pad) across **8 connected regions** (`sanctuary`, `citadel`, `root_hollow`, `waystone_cove`, `emerald_fen`, `oracle_highlands`, `briar_deep`, `sunken_ruins`), 2nd Waystone Extraction Gateway, Briarwood Root Grotto, 10 pooled lights, updated distant horizon.
+- **3-Floor Explorable Castle, Lore, Oracles & Neutral Guards (`cozy_castle.gd`, `cozy_guards.gd`, `verify_cozy_castle.gd` — `122` ok):** `Oracle's Bastion` (`88,408` tris, `3,143` library books, tall ladders, vaulted F1 Grand Hall/Barracks, F2 Grand Arcane Library + Secret Vault + North Postern Skybridge, F3 Golden Scrying Orb Sanctum + Robed Oracles + Crimson-Roped Restricted Vault + Battlement Overlook, helical Spiral Staircases with `0.05 m` max step, 4 pooled lights, 6 readable lore plaques/tomes, and 5 Neutral Oracle Wardens).
+- **Interactive Vegetation, Economy & Animated Wizard Backpack (`cozy_economy.gd`, `cozy_foraging.gd`, `cozy_player.gd`, `verify_cozy_economy.gd` — `195` ok, `verify_cozy_foraging.gd` — `134` ok):** `43` harvestable botanical nodes across 7 regional species (collectible/consumable mushrooms, herbs, berries, magical flowers, glowing mana plants, secluded cave roots), 3 Castle treasures, and bone-attached 4-tier `WizardBackpack` (`Pelvis_Cloak` mount + `backpack_world_position()` + rustle animation + 3D floor elevation hooks).
+- **Three Distinct Goblin Archetypes (`cozy_creatures.gd`, `verify_cozy_goblins_archetypes.gd` — `248` ok, `verify_cozy_art_hud.gd` — `206` ok):** `3` Scavengers, `3` stealth pickpocket Thieves (real-inventory theft + chase recovery), `4` Aggressive pack raiders with war-cry rally, `4` Skeleton patrols (`0` lights).
+- **Phase 5 Spatial Audio (`audio_manifest.json`, `cozy_audio.gd`, `verify_cozy_audio.gd` — `253` ok, `0` ElevenLabs spend):** `68` total cues covering all 8 biome beds, Castle indoor acoustics + Floor 3 Oracle hum, foraging, neutral guards, and goblin pickpocket/war-cry cues (`64–69 ms` bake).
+- **Full Integration & GPU Proof (`cozy_crystals.gd`, `cozy_loot.gd`, `cozy_hud.gd`, `cozy_vitals.gd`, `cozy_main.gd`, `verify_cozy_lab.gd` — `299` ok, `capture_phase5_showcase.gd`):** `20` crystals, `13` vertical/outer chests, dual Waystones, `F1`–`F8` warps, unified `Hold F`, and 5 live RTX 3070 Ti `1920×1080` Vulkan frames visually verified (`0` errors).
+- **Phase 6 Consolidated Design Spec & Roadmap (`/grill-me` Locked):** [GAME_DESIGN_SPEC.md](file:///K:/Data/Code/Claude/1.44Floppy/docs/GAME_DESIGN_SPEC.md), [PHASE6_ROADMAP.md](file:///K:/Data/Code/Claude/1.44Floppy/docs/PHASE6_ROADMAP.md), and [PHASE6_GOAL_PROMPT.md](file:///K:/Data/Code/Claude/1.44Floppy/prompts/PHASE6_GOAL_PROMPT.md).
+
 ## In-Flight Background Tasks
-- None. Phase 4 Magical Extraction Loop + Dev Audio Lab merged cleanly into `main` and tagged `v0.4-extraction-loop`. Ready for Phase 5 (Audio Wave 2, Progression/Merchant/Satchel Upgrades, or World Expansion).
+- None. Phase 5 is verified, committed, and pushed on `feat/phase5-world-castle-expansion`; Phase 6 `/goal` prompt is ready whenever the user wants to launch the next autonomous session.
 
 ---
 

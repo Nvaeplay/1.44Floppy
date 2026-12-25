@@ -30,10 +30,16 @@ const HOLD := 0.25                  ## how long a loop outlives the last call fo
 const MOVED := 1.5                  ## a loop that jumps farther fades out and in again
 
 const REGION_BEDS := {"sanctuary": "amb_sanctuary_wind", "citadel": "amb_citadel_stone",
-	"root_hollow": "amb_root_hollow_woods", "waystone_cove": "amb_waystone_cove"}
+	"root_hollow": "amb_root_hollow_woods", "waystone_cove": "amb_waystone_cove",
+	"emerald_fen": "amb_emerald_fen", "oracle_highlands": "amb_oracle_highlands",
+	"briar_deep": "amb_briar_deep", "sunken_ruins": "amb_sunken_ruins"}
+const INDOOR_DB := -10.0            ## what the castle walls take off the region outside
+const ORACLE_FLOOR := 3
 ## How much of the full volume each loop gains or loses in a second.
 const BED_SPEEDS := {"amb_sanctuary_wind": 0.6, "amb_citadel_stone": 0.6, "amb_root_hollow_woods": 0.6,
-	"amb_waystone_cove": 0.6, "amb_waterfall_rush": 0.8, "amb_crystal_hum": 1.5, "amb_brazier_fire": 2.0,
+	"amb_waystone_cove": 0.6, "amb_emerald_fen": 0.6, "amb_oracle_highlands": 0.6, "amb_briar_deep": 0.6,
+	"amb_sunken_ruins": 0.6, "amb_castle_interior": 0.6, "oracle_hum": 0.8, "amb_waterfall_rush": 0.8,
+	"amb_crystal_hum": 1.5, "amb_brazier_fire": 2.0,
 	"crystal_hum_near": 2.5, "crystal_siphon_pulse": 7.0, "breath_exert": 1.5, "breath_exhausted": 2.0,
 	"extract_loop": 1.5, "extract_threat": 2.0}
 const TIER_PITCH := {"common": 0.84, "uncommon": 0.94, "rare": 1.0, "epic": 1.12, "legendary": 1.26}
@@ -46,7 +52,12 @@ const UI_EVENTS := {"inv_open": ["inv_open"], "inv_close": ["inv_close"], "inv_s
 const SKELETON_EVENTS := {"step": ["enemy_skel_step"], "telegraph": ["enemy_skel_telegraph"],
 	"attack": ["enemy_skel_attack"], "hit": ["enemy_skel_hit"], "collapse": ["enemy_skel_collapse"]}
 const GOBLIN_EVENTS := {"goblin_rummage": ["enemy_goblin_rummage"], "goblin_scurry": ["enemy_goblin_scurry"],
-	"step": ["step_grass", -3.0, 1.35], "hit": ["enemy_goblin_scurry", 0.0, 1.2]}
+	"step": ["step_grass", -3.0, 1.35], "hit": ["enemy_goblin_scurry", 0.0, 1.2],
+	"thief_rustle": ["goblin_thief_rustle"], "pickpocket": ["goblin_pickpocket_snatch"],
+	"loot_recover": ["goblin_loot_recover"], "war_cry": ["goblin_war_cry"], "rush_slash": ["goblin_rush_slash"]}
+const GUARD_EVENTS := {"halt": ["guard_halt"], "aggro": ["guard_aggro"], "clash": ["guard_clash"],
+	"step": ["step_stone", 3.0, 0.78], "hit": ["guard_clash", -3.0, 1.25], "collapse": ["guard_clash", 1.0, 0.6]}
+const FORAGE_EVENTS := {"pick": ["forage_pick"], "consume": ["consume_eat"], "lore": ["lore_read"]}
 
 const MUSIC_STYLES: Array[String] = ["music_sparse", "music_melodic", "music_dungeon_synth", "music_tension"]
 const TENSION_STYLE := "music_tension" ## silent until there is some
@@ -76,6 +87,8 @@ var _listener: AudioListener3D
 var _heard := false                 ## step() has said where the listener is
 var _water := Vector3.ZERO
 var _fp := 0.0
+var _floor := 0                     ## of the castle, 0 outdoors
+var _orb := Vector3.ZERO
 var _clock := 0.0
 var _volumes := {}
 var _unknown := {}
@@ -393,7 +406,12 @@ func step(dt: float, listener_pos: Vector3, region_id: String, fp_blend := 0.0, 
 		region = region_id
 	if region != "":
 		# A slow swell that never lines up with the loop hides the repeat.
-		_want(REGION_BEDS[region], 0.86 + 0.09 * sin(_clock * 0.37) + 0.05 * sin(_clock * 0.83))
+		var swell := 0.86 + 0.09 * sin(_clock * 0.37) + 0.05 * sin(_clock * 0.83)
+		_want(REGION_BEDS[region], swell * (db_to_linear(INDOOR_DB) if _floor > 0 else 1.0))
+	if _floor > 0:
+		_want("amb_castle_interior", 1.0)
+	if _floor == ORACLE_FLOOR:
+		_want("oracle_hum", 1.0, _orb)
 	_want("amb_waterfall_rush", 1.0, _water)
 	if fire_pos != Vector3.ZERO:
 		_want("amb_brazier_fire", 1.0, fire_pos)
@@ -451,10 +469,28 @@ func play_spell_event(event: String, spell_id: String, pos: Vector3) -> void:
 			_warn_unknown("spell event", event)
 
 
-## `event` is step, telegraph, attack, hit, collapse, goblin_scurry or goblin_rummage.
+## 0 is outdoors, 1 to 3 the floors of the castle. It holds until the next call, and step() does
+## the crossfade. `orb_pos` is the orb that hums on the top floor.
+func set_indoor_floor(floor_idx: int, orb_pos := Vector3(18.0, 11.4, -20.0)) -> void:
+	_floor = floor_idx
+	_orb = orb_pos
+
+
+## A skeleton's `event` is step, telegraph, attack, hit or collapse. A goblin's is step, hit,
+## goblin_scurry, goblin_rummage, thief_rustle, pickpocket, loot_recover, war_cry or rush_slash.
 func play_creature_event(event: String, kind: String, pos: Vector3) -> void:
-	var events := GOBLIN_EVENTS if kind.contains("goblin") or event.begins_with("goblin") else SKELETON_EVENTS
+	var events := GOBLIN_EVENTS if kind.contains("goblin") or not SKELETON_EVENTS.has(event) else SKELETON_EVENTS
 	_play_from(events, "%s event" % kind, event, pos)
+
+
+## `event` is halt, aggro, clash, step, hit or collapse.
+func play_guard_event(event: String, pos: Vector3) -> void:
+	_play_from(GUARD_EVENTS, "guard event", event, pos)
+
+
+## `event` is pick, consume or lore. Only the first has a place in the world.
+func play_forage_event(event: String, pos := Vector3.ZERO) -> void:
+	_play_from(FORAGE_EVENTS, "forage event", event, pos)
 
 
 # Crystals
@@ -822,6 +858,63 @@ class Synth:
 					var hz := _rng.randf_range(280.0, 700.0)
 					_glide(_rng.randf() * 5.8, _rng.randf_range(0.03, 0.08), hz, hz * 1.5, _rng.randf_range(0.02, 0.08), 0.2)
 				_stretch(true)
+			"amb_emerald_fen":
+				_begin(2.0 + SEAM, 4)
+				_wash(520.0, 0.6, 0.2, 0.9, 0.35, 1.1)
+				_wash(150.0, 0.7, 1.0, 1.0, 0.3, 2.1)
+				_seal()
+				for k in 16:
+					var hz := _rng.randf_range(320.0, 760.0)
+					_glide(_rng.randf() * 1.9, _rng.randf_range(0.03, 0.07), hz, hz * 1.5, _rng.randf_range(0.02, 0.06), 0.2)
+				_stretch(true)
+				# A songbird, and a cricket
+				for k in 3:
+					_glide(0.45 + k * 0.11, 0.08, 2900.0 + 300.0 * k, 3500.0 - 200.0 * k, 0.045, 0.3)
+					_glide(1.4 + k * 0.05, 0.04, 4300.0, 4200.0, 0.02, 0.3)
+			"amb_oracle_highlands":
+				_begin(2.0 + SEAM, 6)
+				_wash(380.0, 1.0, 0.0, 0.45, 0.45, 1.9)
+				_wash(120.0, 0.7, 1.0, 1.0, 0.3, 2.7)
+				_seal()
+				for k in 4:
+					_hum([293.5, 440.0, 881.0, 1174.5][k], [0.05, 0.04, 0.025, 0.015][k], [0.5, 1.0, 1.5, 0.5][k], 0.9)
+				_stretch(true)
+			"amb_briar_deep":
+				_begin(2.0 + SEAM, 6)
+				_wash(150.0, 1.0, 0.6, 0.9, 0.4, 1.7)
+				_wash(65.0, 1.1, 1.0, 1.0, 0.3, 2.9)
+				_seal()
+				_hum(55.0, 0.06, 0.5, 0.7)
+				_hum(58.5, 0.04, 1.0, 0.7)
+				_stretch(true)
+				_creak(0.3, 0.7, 110.0, 165.0, 0.05)
+				for at: float in [1.15, 1.32, 1.5]:
+					_hiss(at, 0.16, 2600.0, 1700.0, 0.05, 0.4, -0.2)
+			"amb_sunken_ruins":
+				_begin(2.0 + SEAM, 6)
+				_wash(240.0, 0.7, 0.1, 0.35, 0.35, 2.3)
+				_wash(90.0, 0.9, 1.0, 0.9, 0.25, 3.1)
+				_seal()
+				_stretch(true)
+				for at: float in [0.25, 1.2]:
+					for echo in 3:
+						_tone(at + echo * 0.17, 1180.0 + at * 190.0, 0.08 * pow(0.5, echo), 0.04)
+			"amb_castle_interior":
+				_begin(2.0 + SEAM, 6)
+				_wash(85.0, 1.0, 1.0, 0.8, 0.2, 2.7)
+				_wash(230.0, 0.3, 0.0, 0.2, 0.2, 1.9)
+				_seal()
+				_hum(98.0, 0.05, 0.5, 0.5)
+				_hum(147.0, 0.03, 0.5, 0.6)
+				_stretch(true)
+				for k in 12:
+					var hz := _rng.randf_range(1100.0, 2400.0)
+					_hiss(_rng.randf() * 1.9, _rng.randf_range(0.008, 0.03), hz, hz * 0.7, _rng.randf_range(0.02, 0.07), 0.1, 0.0)
+			"oracle_hum":
+				_begin(2.0, 4)
+				for k in 6:
+					_hum([220.0, 330.0, 440.0, 441.0, 660.5, 1100.0][k], [0.4, 0.3, 0.3, 0.25, 0.16, 0.08][k], [0.5, 1.0, 0.5, 1.0, 1.5, 2.0][k], 0.6)
+				_stretch(true)
 			"amb_waterfall_rush":
 				_begin(2.6 + SEAM)
 				_wash(1500.0, 0.8, -0.25, 1.0, 0.12, 0.9)
@@ -970,6 +1063,74 @@ class Synth:
 					_hiss(k * 0.078, 0.05, 2900.0, 1900.0, 0.4, 0.1, 0.0)
 				for k in 7:
 					_strike(0.05 + _rng.randf() * 0.65, _rng.randf_range(2300.0, 3700.0), 0.12, 0.04, GLASS)
+			"guard_halt":
+				_begin(0.9)
+				_glide(0.0, 0.17, 125.0, 55.0, 1.0, 0.02)
+				_strike(0.0, 165.0, 0.6, 0.03, WOOD)
+				_hiss(0.0, 0.05, 2300.0, 1100.0, 0.5, 0.04, 0.0)
+				_strike(0.01, 1180.0, 0.16, 0.09, GLASS)
+				for k in 5:
+					_strike(0.3 + k * 0.045 * _rng.randf_range(0.7, 1.3), _rng.randf_range(1500.0, 2900.0), 0.2, 0.022, GLASS)
+			"guard_aggro":
+				_begin(1.3)
+				_hiss(0.0, 0.38, 1500.0, 3600.0, 0.6, 0.7, 0.0, 0.12)
+				_strike(0.33, 1568.0, 0.5, 0.12, GLASS)
+				_strike(0.335, 2093.0, 0.3, 0.1, GLASS)
+				_tone(0.68, 95.0, 1.0, 0.035)
+				_hiss(0.68, 0.06, 2400.0, 1200.0, 0.5, 0.05, 0.0)
+				for k in 4:
+					_strike(0.7 + k * 0.035, _rng.randf_range(1700.0, 3000.0), 0.18, 0.02, GLASS)
+			"guard_clash":
+				_begin(0.95)
+				_hiss(0.0, 0.18, 300.0, 1500.0, 0.9, 0.7, 0.0, 0.5)
+				_hiss(0.14, 0.05, 3400.0, 1800.0, 0.4, 0.03, -0.2)
+				_strike(0.14, 740.0, 0.5, 0.11, GLASS)
+				_strike(0.15, 1109.0, 0.35, 0.09, GLASS)
+				_tone(0.14, 110.0, 1.0, 0.06)
+			"goblin_thief_rustle":
+				_begin(0.7)
+				for k in 6:
+					_hiss(k * 0.06 + _rng.randf() * 0.02, 0.09, 3100.0 - 180.0 * k, 1900.0, _rng.randf_range(0.4, 0.7), 0.3, -0.2)
+				for k in 4:
+					_glide(0.42 + k * 0.062, 0.05, 560.0 - 25.0 * k, 430.0, 0.22, 0.25)
+			"goblin_pickpocket_snatch":
+				_begin(1.0)
+				_hiss(0.0, 0.14, 700.0, 1900.0, 0.9, 0.3, 0.1)
+				_tone(0.0, 130.0, 0.5, 0.03)
+				for k in 9:
+					_tone(0.06 + k * 0.012, 1500.0 + 140.0 * k, 0.25, 0.004)
+				_strike(0.15, 2400.0, 0.2, 0.035, GLASS)
+				# The sting is two notes that clash, and the rest is the cackle
+				_strike(0.18, 1108.7, 0.45, 0.11, BELL)
+				_strike(0.187, 1568.0, 0.4, 0.11, BELL)
+				for k in 6:
+					for overtone: float in [1.0, 2.0, 3.0]:
+						var hz := (980.0 - 70.0 * k + 90.0 * (k % 2)) * overtone
+						_glide(0.44 + k * 0.08, 0.065, hz, hz * 0.72, 0.6 / overtone, 0.15)
+			"goblin_loot_recover":
+				_begin(1.2)
+				for k in 9:
+					_strike(k * 0.03 + _rng.randf() * 0.02, _rng.randf_range(2100.0, 3900.0), 0.22, 0.035, GLASS)
+				for k in 4:
+					_strike(0.16 + k * 0.085, [587.3, 880.0, 1174.7, 1480.0][k], 0.4, 0.09, BELL)
+			"goblin_war_cry":
+				_begin(0.95)
+				# Chopped into short bursts, it rasps
+				for k in 17:
+					var hz := 560.0 + 620.0 * sin(PI * k / 19.0)
+					_glide(k * 0.043, 0.055, hz, hz * 1.07, 0.55, 0.12)
+					_glide(k * 0.043, 0.05, hz * 2.13, hz * 2.2, 0.3, 0.12)
+				_hiss(0.0, 0.78, 1200.0, 2300.0, 0.8, 0.12, 0.0, 0.3)
+				for k in 8:
+					_strike(0.3 + k * 0.055 * _rng.randf_range(0.8, 1.2), _rng.randf_range(700.0, 1700.0), 0.3, 0.02, BONE if k % 2 == 0 else GLASS)
+			"goblin_rush_slash":
+				_begin(0.45)
+				_hiss(0.0, 0.24, 900.0, 3500.0, 1.0, 0.5, 0.0, 0.35)
+				_strike(0.17, 2637.0, 0.22, 0.035, GLASS)
+				for k in 9:
+					var hz := 235.0 - 11.0 * k
+					_glide(0.05 + k * 0.034, 0.045, hz, hz * 0.8, 0.5, 0.12)
+					_glide(0.05 + k * 0.034, 0.04, hz * 3.1, hz * 2.6, 0.25, 0.12)
 			# Crystals
 			"crystal_hum_near":
 				_begin(3.0, 2)
@@ -1065,6 +1226,27 @@ class Synth:
 			"ui_click":
 				_begin(0.08)
 				_strike(0.0, 880.0, 0.5, 0.008, WOOD)
+			"forage_pick":
+				_begin(0.36)
+				_hiss(0.0, 0.02, 3300.0, 2400.0, 0.8, 0.05, -0.3)
+				_strike(0.0, 520.0, 0.5, 0.014, WOOD)
+				_glide(0.015, 0.09, 250.0, 540.0, 0.45, 0.1)
+				_hiss(0.05, 0.22, 1400.0, 650.0, 0.4, 0.2, 0.1)
+				for k in 5:
+					_hiss(0.09 + _rng.randf() * 0.2, 0.012, 2400.0, 1700.0, 0.25, 0.1, 0.0)
+			"consume_eat":
+				_begin(1.0)
+				for k in 4:
+					_hiss(k * 0.1, 0.06, 2300.0 - 300.0 * k, 1000.0, 0.7 - 0.1 * k, 0.1, 0.1)
+					_tone(k * 0.1, 210.0 - 15.0 * k, 0.2, 0.014)
+				for k in 3:
+					_strike(0.36 + k * 0.07, [440.0, 554.4, 659.3][k], 0.22, 0.07, BELL)
+			"lore_read":
+				_begin(1.3)
+				_hiss(0.0, 0.26, 1100.0, 3400.0, 0.6, 0.6, -0.1)
+				_hiss(0.21, 0.16, 3200.0, 1500.0, 0.5, 0.1, -0.1)
+				_strike(0.32, 440.0, 0.4, 0.13, BELL)
+				_strike(0.34, 659.3, 0.22, 0.12, BELL)
 			# Extraction
 			"extract_start":
 				_begin(2.2, 2)
