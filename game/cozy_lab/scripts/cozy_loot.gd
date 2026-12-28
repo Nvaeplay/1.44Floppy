@@ -8,8 +8,12 @@ extends Node3D
 const Mats := preload("res://province/scripts/province_materials.gd")
 const Crystals := preload("res://cozy_lab/scripts/cozy_crystals.gd")
 const Vitals := preload("res://cozy_lab/scripts/cozy_vitals.gd")
+const Foraging := preload("res://cozy_lab/scripts/cozy_foraging.gd")
 
 const CHEST_MODEL := "res://province/assets/models/loot_chest.glb"
+## Version B, for the Oracles' own chests alone. Everything else stays a plain strongbox.
+const RELIQUARY_MODEL := "res://cozy_lab/assets/models_v2/castle_reliquary_chest_v2.glb"
+const RELIQUARY_FLOOR := 2                  ## of the castle, and up from there
 const CHEST_REACH := 2.6
 const CHEST_HOLD := 0.65
 const CHEST_FOOT := Vector2(0.52, 0.36)     ## half its width and depth
@@ -52,13 +56,14 @@ const TABLES := {
 	"castle_f1_common": {"sure": [], "more": 3, "pool": {"pilgrim_bell": [3, 1], "ash_scroll": [4, 2], "moss_tonic": [4, 2],
 		"silverleaf_herb": [3, 2], "frag_miststone": [4, 3], "mana_phial": [2, 1], "river_charm": [1, 1]}},
 	"castle_f2_library": {"sure": ["oracle_codex_folio"], "more": 2, "pool": {"wax_grimoire": [4, 1], "lapis_scroll": [4, 1],
-		"starbloom_lily": [3, 2], "gloomroot_tuber": [3, 1], "mana_phial": [2, 2], "frag_aetherite": [2, 1]}},
-	"castle_f2_secret": {"sure": ["orchid_codex"], "more": 2, "pool": {"aether_fern": [4, 1], "void_prism": [3, 1],
+		"starbloom_lily": [3, 2], "gloomroot_tuber": [3, 1], "mana_phial": [2, 2], "frag_aetherite": [2, 1],
+		"scroll_astral_recall": [1, 1]}},
+	"castle_f2_secret": {"sure": ["orchid_codex", "scroll_astral_recall"], "more": 2, "pool": {"aether_fern": [4, 1], "void_prism": [3, 1],
 		"moonbone_idol": [3, 1], "frag_voidglass": [3, 2], "aether_focus": [2, 1]}},
-	"castle_f3_reliquary": {"sure": ["astral_ward_grimoire"], "more": 2, "pool": {"void_prism": [3, 1], "moonbone_idol": [3, 1],
-		"frag_voidglass": [3, 2], "frag_astral_heart": [1, 1]}},
-	"castle_f3_astrolabe": {"sure": ["sector_zero_astrolabe"], "more": 1, "pool": {"fractured_crown": [1, 1], "frag_astral_heart": [2, 1],
-		"void_prism": [4, 1], "aether_focus": [4, 1]}},
+	"castle_f3_reliquary": {"sure": ["astral_ward_grimoire", "scroll_time_ward"], "more": 2, "pool": {"void_prism": [3, 1],
+		"moonbone_idol": [3, 1], "frag_voidglass": [3, 2], "frag_astral_heart": [1, 1], "scroll_chain_surge": [1, 1]}},
+	"castle_f3_astrolabe": {"sure": ["sector_zero_astrolabe", "scroll_chain_surge"], "more": 1, "pool": {"fractured_crown": [1, 1],
+		"frag_astral_heart": [2, 1], "void_prism": [4, 1], "aether_focus": [4, 1], "scroll_time_ward": [1, 1]}},
 	"emerald_fen": {"sure": [], "more": 3, "pool": {"moss_tonic": [4, 2], "silverleaf_herb": [4, 3], "duskberry_cluster": [4, 3],
 		"moonveil_shroom": [3, 2], "river_charm": [2, 1], "starbloom_lily": [1, 1]}},
 	"oracle_highlands": {"sure": [], "more": 3, "pool": {"ash_scroll": [3, 2], "wax_grimoire": [3, 1], "mana_phial": [3, 2],
@@ -91,6 +96,7 @@ var extraction_progress := 0.0
 var is_extracted := false           ## this run is over; the waystone is quiet until the next
 var expedition_seed := 0
 var reveal := 0.0
+var art_v2 := true                  ## version B, reliquaries in the upper Bastion, or version A
 
 var _extra_waystones: Array = []
 var _extra_chests: Array = []
@@ -107,6 +113,7 @@ var _ritual_shown := 0.0
 var _clock := 0.0
 
 static var _chest_halves: Array[ArrayMesh] = []
+static var _reliquary_meshes := {}          ## part -> its mesh with backs
 
 
 class Chest extends Node3D:
@@ -124,6 +131,9 @@ class Chest extends Node3D:
 	var awake := true
 	var lid: Node3D
 	var ink: StandardMaterial3D
+	var box: MeshInstance3D             ## of version A, its lid with it
+	var reliquary: Node3D               ## of version B, or null until one is wanted
+	var cover: Node3D                   ## the reliquary's lid
 
 	var _swing := 0.0
 
@@ -141,6 +151,8 @@ class Chest extends Node3D:
 		# It gives a little under the hand, then flies up and settles.
 		var angle := LID_AJAR + 5.0 * hold if not looted else lerpf(LID_AJAR, LID_OPEN, 1.0 - pow(1.0 - _swing, 3.0))
 		lid.rotation.x = -deg_to_rad(angle)
+		if cover != null:
+			cover.rotation.x = lid.rotation.x
 
 
 func _init() -> void:
@@ -243,6 +255,8 @@ func _place(post: Dictionary, rng: RandomNumberGenerator) -> void:
 	chest.ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.material_override = chest.ink
 	chest.add_child(model)
+	chest.box = body
+	_dress(chest)
 	chest.pose(0.0)
 	add_child(chest)
 	chests.append(chest)
@@ -504,6 +518,48 @@ static func _gap(a: Vector3, b: Vector3) -> float:
 
 # Looks
 
+## Version B puts reliquaries in the upper Bastion, version A has strongboxes everywhere.
+## What is open, looted or half opened stays so.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	for chest in chests:
+		_dress(chest)
+
+
+## The glow inside is the same in both, so the rarity shows either way. Without the model the
+## strongbox stays.
+func _dress(chest: Chest) -> void:
+	var is_ornate := art_v2 and (chest.is_guarded or chest.level >= RELIQUARY_FLOOR)
+	if is_ornate and chest.reliquary == null:
+		chest.reliquary = _make_reliquary()
+		if chest.reliquary != null:
+			chest.cover = chest.reliquary.find_child("ChestLid", true, false)
+			chest.cover.rotation.x = chest.lid.rotation.x
+			chest.add_child(chest.reliquary)
+	chest.box.visible = not is_ornate or chest.reliquary == null
+	if chest.reliquary != null:
+		chest.reliquary.visible = is_ornate
+
+
+func _make_reliquary() -> Node3D:
+	var model := Mats.load_glb_with_materials(RELIQUARY_MODEL, _paints)
+	if model == null:
+		return null
+	model.name = "Reliquary"
+	for part: String in ["ReliquaryHull", "ChestLid"]:
+		var node := model.find_child(part, true, false) as MeshInstance3D
+		if node == null:
+			push_error("%s has no %s" % [RELIQUARY_MODEL, part])
+			model.free()
+			return null
+		# One looks into it once it is open, and the shader shows only fronts.
+		if not _reliquary_meshes.has(part):
+			_reliquary_meshes[part] = Foraging._two_sided(node.mesh, Vector2(0.0, 1.0))
+			_reliquary_meshes[part].surface_set_material(0, node.mesh.surface_get_material(0))
+		node.mesh = _reliquary_meshes[part]
+	return model
+
+
 ## Rings climb and spin, faster as the way opens, then fade when it is done or broken off.
 func _pose_ritual(dt: float, player_pos: Vector3) -> void:
 	_ritual_shown = move_toward(_ritual_shown, 1.0 if _channeling else 0.0, dt / RITUAL_FADE)
@@ -655,5 +711,5 @@ func get_stats() -> Dictionary:
 	return {
 		"seed": expedition_seed, "chests": chests.size(), "looted": looted, "loot_value": value,
 		"bursts": bursts.size(), "is_channeling": _channeling, "extraction_progress": extraction_progress,
-		"extracted": is_extracted,
+		"extracted": is_extracted, "art_version": "B" if art_v2 else "A",
 	}

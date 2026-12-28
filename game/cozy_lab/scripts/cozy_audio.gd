@@ -39,7 +39,7 @@ const ORACLE_FLOOR := 3
 const BED_SPEEDS := {"amb_sanctuary_wind": 0.6, "amb_citadel_stone": 0.6, "amb_root_hollow_woods": 0.6,
 	"amb_waystone_cove": 0.6, "amb_emerald_fen": 0.6, "amb_oracle_highlands": 0.6, "amb_briar_deep": 0.6,
 	"amb_sunken_ruins": 0.6, "amb_castle_interior": 0.6, "oracle_hum": 0.8, "amb_waterfall_rush": 0.8,
-	"amb_crystal_hum": 1.5, "amb_brazier_fire": 2.0,
+	"amb_crystal_hum": 1.5, "amb_brazier_fire": 2.0, "amb_sanctuary_hearth": 1.5,
 	"crystal_hum_near": 2.5, "crystal_siphon_pulse": 7.0, "breath_exert": 1.5, "breath_exhausted": 2.0,
 	"extract_loop": 1.5, "extract_threat": 2.0}
 const TIER_PITCH := {"common": 0.84, "uncommon": 0.94, "rare": 1.0, "epic": 1.12, "legendary": 1.26}
@@ -58,6 +58,11 @@ const GOBLIN_EVENTS := {"goblin_rummage": ["enemy_goblin_rummage"], "goblin_scur
 const GUARD_EVENTS := {"halt": ["guard_halt"], "aggro": ["guard_aggro"], "clash": ["guard_clash"],
 	"step": ["step_stone", 3.0, 0.78], "hit": ["guard_clash", -3.0, 1.25], "collapse": ["guard_clash", 1.0, 0.6]}
 const FORAGE_EVENTS := {"pick": ["forage_pick"], "consume": ["consume_eat"], "lore": ["lore_read"]}
+const HUB_EVENTS := {"craft_brew": ["hub_craft_brew"], "upgrade_pack": ["hub_upgrade_pack"], "rep_rank_up": ["rep_rank_up"],
+	"burrow_open": ["burrow_stash_open"], "safe_lock": ["safe_pocket_lock"],
+	"buy": ["inv_stack", 1.0, 0.88], "sell": ["inv_stack", 2.0, 1.22]}
+## What sounds for a spell that throws no bolt. Each is an event, and part of the spell's id.
+const SPELL_CASTS := {"blink": "spell_blink", "snare": "spell_snare", "nova": "spell_nova", "scroll": "scroll_cast"}
 
 const MUSIC_STYLES: Array[String] = ["music_sparse", "music_melodic", "music_dungeon_synth", "music_tension"]
 const TENSION_STYLE := "music_tension" ## silent until there is some
@@ -120,6 +125,7 @@ class Cue:
 	var base_db := 0.0
 	var pitch_jitter := 0.0
 	var max_distance := 0.0
+	var seconds := 0.0                  ## as the manifest asks, not what was synthesized
 	var file_rel := ""
 	var label := ""
 	var title := ""                     ## a track's full name, or who says a line
@@ -138,6 +144,7 @@ class Cue:
 		base_db = row.base_db
 		pitch_jitter = row.get("pitch_jitter", 0.0)
 		max_distance = row.get("max_distance", 0.0)
+		seconds = row.get("duration_sec", 0.0)
 		file_rel = row.file_rel
 		label = row.get("label", "")
 		title = row.get("name", row.get("speaker", ""))
@@ -284,7 +291,10 @@ func _fill_cues() -> void:
 			job.cue = cue
 			job.take = k
 			(loops if cue.loop else shots).append(job)
-	# The loops take longest, so they go first.
+	# The loops take longest, so they go first, then the longest of the rest: a long one begun
+	# last would keep all the others waiting.
+	shots.sort_custom(func(a: Job, b: Job) -> bool:
+		return a.cue.seconds > b.cue.seconds or (a.cue.seconds == b.cue.seconds and a.take < b.take))
 	var jobs := loops + shots
 	if not jobs.is_empty():
 		var noise := Synth.make_noise()
@@ -452,19 +462,26 @@ func update_breathing(_dt: float, stamina_ratio: float, exhausted: bool) -> void
 
 # Magic and creatures
 
-## `event` is charge, cast, impact, shield_up, shield_block or no_mana. Any spell with "surge"
-## in its id is the heavy one.
+## `event` is charge, cast, impact, shield_up, shield_block, no_mana, blink, snare, nova or
+## scroll. Any spell with "surge" in its id is the heavy one. To cast phase_blink, aether_snare,
+## starlight_nova or a scroll_* comes to the same as its own event.
 func play_spell_event(event: String, spell_id: String, pos: Vector3) -> void:
 	var heavy := spell_id.contains("surge")
 	match event:
 		"charge":
 			_play("spell_charge", pos, 2.0 if heavy else 0.0, 0.75 if heavy else 1.0)
 		"cast":
-			_play("spell_surge_cast" if heavy else "spell_bolt_cast", pos)
+			var cue := "spell_surge_cast" if heavy else "spell_bolt_cast"
+			for kind: String in SPELL_CASTS:
+				if spell_id.contains(kind):
+					cue = SPELL_CASTS[kind]
+			_play(cue, pos)
 		"impact":
 			_play("spell_bolt_impact", pos, 3.0 if heavy else 0.0, 0.7 if heavy else 1.0)
 		"shield_up", "shield_block", "no_mana":
 			_play("spell_" + event, pos)
+		"blink", "snare", "nova", "scroll":
+			_play(SPELL_CASTS[event], pos)
 		_:
 			_warn_unknown("spell event", event)
 
@@ -491,6 +508,19 @@ func play_guard_event(event: String, pos: Vector3) -> void:
 ## `event` is pick, consume or lore. Only the first has a place in the world.
 func play_forage_event(event: String, pos := Vector3.ZERO) -> void:
 	_play_from(FORAGE_EVENTS, "forage event", event, pos)
+
+
+# The sanctuary
+
+## `event` is craft_brew, upgrade_pack, rep_rank_up, burrow_open, safe_lock, buy or sell. Only
+## craft_brew and burrow_open have a place in the world, and need `pos`.
+func play_hub_event(event: String, pos := Vector3.ZERO) -> void:
+	_play_from(HUB_EVENTS, "hub event", event, pos)
+
+
+## The fire under the cauldron, `level` from 0 to 1.
+func update_sanctuary_hearth(pos: Vector3, level := 1.0) -> void:
+	_want("amb_sanctuary_hearth", level, pos)
 
 
 # Crystals
@@ -933,6 +963,19 @@ class Synth:
 				for k in 55:
 					var hz := _rng.randf_range(1200.0, 3400.0)
 					_hiss(_rng.randf() * 3.9, _rng.randf_range(0.004, 0.022), hz, hz * 0.7, 0.45 * pow(_rng.randf(), 2.5) + 0.03, 0.06, 0.0)
+			"amb_sanctuary_hearth":
+				# Lower and calmer than the brazier, with a pot simmering over it
+				_begin(3.0 + SEAM, 6)
+				_wash(120.0, 0.9, 1.0, 0.9, 0.4, 0.75)
+				_wash(340.0, 0.12, 0.0, 0.5, 0.35, 0.6)
+				_seal()
+				for k in 14:
+					var hz := _rng.randf_range(170.0, 330.0)
+					_glide(_rng.randf() * 2.8, _rng.randf_range(0.05, 0.1), hz, hz * 1.6, _rng.randf_range(0.04, 0.1), 0.2)
+				_stretch(true)
+				for k in 20:
+					var hz := _rng.randf_range(900.0, 2300.0)
+					_hiss(_rng.randf() * 2.9, _rng.randf_range(0.005, 0.02), hz, hz * 0.7, 0.3 * pow(_rng.randf(), 2.5) + 0.03, 0.08, 0.0)
 			# Movement
 			"step_stone":
 				_begin(0.17)
@@ -1023,6 +1066,50 @@ class Synth:
 				_strike(0.0, 311.0, 0.5, 0.022, GLASS)
 				_hiss(0.02, 0.3, 1100.0, 260.0, 0.5, 0.1, 0.0)
 				_glide(0.02, 0.24, 230.0, 120.0, 0.25, 0.1)
+			"spell_blink":
+				# The air rushes in, and at 0.17 s the wizard is elsewhere
+				_begin(0.6, 2)
+				_hiss(0.0, 0.17, 450.0, 2300.0, 0.9, 0.85, 0.0, 0.4)
+				_glide(0.0, 0.17, 330.0, 1320.0, 0.5, 0.85)
+				_glide(0.17, 0.1, 210.0, 75.0, 0.7, 0.03)
+				_glide(0.17, 0.36, 1480.0, 245.0, 0.4, 0.03)
+				_hiss(0.17, 0.4, 2300.0, 420.0, 0.6, 0.04, 0.0, 0.5)
+				_strike(0.175, 1174.7, 0.35, 0.05, GLASS)
+				_stretch()
+			"spell_snare":
+				# A thump, three threads that coil tight, and the latch
+				_begin(0.9, 2)
+				_glide(0.0, 0.2, 150.0, 55.0, 0.9, 0.03)
+				_hiss(0.0, 0.14, 900.0, 300.0, 0.5, 0.04, 0.4)
+				for k in 3:
+					_glide(0.06 + k * 0.09, 0.4 - k * 0.06, 196.0 * (1.0 + 0.5 * k), 392.0 * (1.0 + 0.5 * k), 0.35, 0.7)
+				for k in 7:
+					_tone(0.1 + 0.4 * sqrt(k / 7.0), 620.0 + 70.0 * k, 0.22, 0.009)
+				_strike(0.5, 392.0, 0.5, 0.05, BELL)
+				_tone(0.5, 98.0, 0.6, 0.04)
+				_stretch()
+			"spell_nova":
+				_begin(1.4, 2)
+				_glide(0.0, 0.9, 118.0, 34.0, 1.0, 0.015)
+				_hiss(0.0, 1.0, 420.0, 2600.0, 0.7, 0.06, 0.0, 0.5)
+				_glide(0.0, 0.8, 293.7, 587.3, 0.25, 0.12)
+				_glide(0.0, 0.8, 440.0, 880.0, 0.18, 0.12)
+				# The stars it scatters
+				for k in 12:
+					var late := k / 11.0
+					_tone(0.08 + late * 0.85 + _rng.randf() * 0.05, [1174.7, 1760.0, 2349.3, 2960.0][_rng.randi() % 4], 0.26 - 0.18 * late, 0.045)
+				_stretch()
+			"scroll_cast":
+				# Parchment unrolls, its ink catches fire, and bells answer
+				_begin(1.5, 2)
+				for k in 4:
+					_hiss(k * 0.055, 0.09, 1500.0 + 260.0 * k, 2500.0, 0.55, 0.3, -0.2)
+				_hiss(0.24, 0.7, 2400.0, 500.0, 0.7, 0.1, 0.0, 0.5)
+				_glide(0.22, 1.1, 73.4, 55.0, 0.9, 0.06)
+				_glide(0.24, 0.9, 220.0, 440.0, 0.22, 0.4)
+				for k in 3:
+					_strike(0.3 + k * 0.1, [293.7, 440.0, 698.5][k], 0.32, 0.11, BELL)
+				_stretch()
 			"enemy_skel_step":
 				_begin(0.24)
 				_strike(0.0, 640.0 + 90.0 * take, 0.7, 0.014, BONE)
@@ -1247,6 +1334,48 @@ class Synth:
 				_hiss(0.21, 0.16, 3200.0, 1500.0, 0.5, 0.1, -0.1)
 				_strike(0.32, 440.0, 0.4, 0.13, BELL)
 				_strike(0.34, 659.3, 0.22, 0.12, BELL)
+			"hub_craft_brew":
+				# Bubbles, a breath of steam, a vial and a chime
+				_begin(1.1, 2)
+				for k in 10:
+					var hz := _rng.randf_range(190.0, 430.0)
+					_glide(k * 0.055 + _rng.randf() * 0.03, _rng.randf_range(0.05, 0.09), hz, hz * 1.7, 0.45, 0.2)
+				_hiss(0.2, 0.45, 1300.0, 2500.0, 0.3, 0.3, 0.0)
+				_strike(0.6, 1900.0, 0.35, 0.03, GLASS)
+				for k in 3:
+					_tone(0.68 + k * 0.06, [587.3, 740.0, 1174.7][k], 0.3, 0.05)
+				_stretch()
+			"hub_upgrade_pack":
+				# Three stitches, the buckle and two notes
+				_begin(1.0, 2)
+				for k in 3:
+					_hiss(k * 0.15, 0.13, 900.0 + 150.0 * k, 2300.0, 0.6, 0.6, 0.0)
+					_tone(k * 0.15 + 0.12, 260.0 + 30.0 * k, 0.4, 0.012)
+				_strike(0.5, 1250.0, 0.5, 0.014, BONE)
+				_tone(0.5, 140.0, 0.5, 0.022)
+				_strike(0.58, 587.3, 0.35, 0.05, BELL)
+				_strike(0.67, 880.0, 0.35, 0.045, BELL)
+				_stretch()
+			"burrow_stash_open":
+				# Earth pulled aside, a small lid, and what was stolen shifting under it
+				_begin(1.0, 2)
+				for k in 5:
+					_hiss(k * 0.06 + _rng.randf() * 0.02, 0.12, 850.0 - 70.0 * k, 350.0, 0.8, 0.2, 0.4)
+				_tone(0.0, 88.0, 0.5, 0.03)
+				_creak(0.3, 0.3, 170.0, 300.0, 0.35)
+				_strike(0.62, 165.0, 0.5, 0.028, WOOD)
+				for k in 6:
+					_tone(0.64 + k * 0.035 + _rng.randf() * 0.015, _rng.randf_range(2100.0, 3900.0), 0.2, 0.02)
+				_stretch()
+			"safe_pocket_lock":
+				# Two clicks, and the ward hums
+				_begin(0.5, 2)
+				_strike(0.005, 1400.0, 0.5, 0.007, BONE)
+				_strike(0.085, 1050.0, 0.7, 0.01, BONE)
+				_tone(0.085, 185.0, 0.5, 0.02)
+				_glide(0.1, 0.38, 293.7, 293.7, 0.3, 0.2)
+				_glide(0.1, 0.38, 440.0, 440.0, 0.22, 0.25)
+				_stretch()
 			# Extraction
 			"extract_start":
 				_begin(2.2, 2)
@@ -1279,6 +1408,14 @@ class Synth:
 				_glide(0.0, 3.0, 110.0, 110.0, 0.4, 0.12)
 				_chime([293.7, 440.0, 587.3, 740.0, 880.0], 0.07, 0.45)
 				_strike(0.42, 1174.7, 0.2, 0.4, BELL)
+				_stretch()
+			"rep_rank_up":
+				_begin(1.8, 2)
+				_glide(0.0, 1.7, 110.0, 110.0, 0.5, 0.2)
+				_glide(0.3, 1.4, 220.0, 220.0, 0.25, 0.25)
+				_glide(0.3, 1.4, 277.2, 277.2, 0.2, 0.25)
+				for k in 5:
+					_strike([0.01, 0.13, 0.26, 0.42, 0.42][k], [440.0, 554.4, 659.3, 880.0, 1108.7][k], 0.35, 0.09 + 0.02 * k, BELL)
 				_stretch()
 			# Music
 			"music_sparse":

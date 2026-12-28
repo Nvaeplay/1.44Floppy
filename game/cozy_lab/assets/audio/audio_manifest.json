@@ -186,6 +186,20 @@
       "file_rel": "generated/oracle_hum.mp3"
     },
     {
+      "id": "amb_sanctuary_hearth",
+      "category": "environment",
+      "bus": "Ambience",
+      "spatial": true,
+      "loop": true,
+      "variations": 1,
+      "base_db": -16,
+      "pitch_jitter": 0,
+      "max_distance": 14,
+      "duration_sec": 8,
+      "elevenlabs_prompt": "Seamless cozy alchemist hearth, soft low fire with sparse gentle ember crackles under a slowly simmering cauldron, warm, close, intimate, constant intensity, no music, no voices",
+      "file_rel": "generated/amb_sanctuary_hearth.mp3"
+    },
+    {
       "id": "step_stone",
       "category": "movement",
       "bus": "SFX",
@@ -394,6 +408,62 @@
       "duration_sec": 0.5,
       "elevenlabs_prompt": "Failed magic spell, hollow muted fizzle and a dull tap on dead crystal, short, soft",
       "file_rel": "generated/spell_no_mana.mp3"
+    },
+    {
+      "id": "spell_blink",
+      "category": "magic",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "variations": 1,
+      "base_db": -10,
+      "pitch_jitter": 0.04,
+      "max_distance": 24,
+      "duration_sec": 0.6,
+      "elevenlabs_prompt": "Short arcane teleport blink, air sucked inward in a quick rising whoosh, then a tight crystalline snap and a falling airy tail, dark fantasy game spell, punchy, dry",
+      "file_rel": "generated/spell_blink.mp3"
+    },
+    {
+      "id": "spell_snare",
+      "category": "magic",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "variations": 1,
+      "base_db": -9,
+      "pitch_jitter": 0.04,
+      "max_distance": 26,
+      "duration_sec": 0.9,
+      "elevenlabs_prompt": "Arcane tether snare taking hold of the ground, low magical thump, glowing threads coiling tight with a rising twang, ending in a firm resonant latch, dark fantasy game spell",
+      "file_rel": "generated/spell_snare.mp3"
+    },
+    {
+      "id": "spell_nova",
+      "category": "magic",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "variations": 1,
+      "base_db": -6,
+      "pitch_jitter": 0.03,
+      "max_distance": 36,
+      "duration_sec": 1.4,
+      "elevenlabs_prompt": "Radial starlight nova burst, deep soft sub-bass boom, wide shimmering shockwave sweeping outward, scattered twinkling crystal stars fading, dark fantasy game spell, powerful",
+      "file_rel": "generated/spell_nova.mp3"
+    },
+    {
+      "id": "scroll_cast",
+      "category": "magic",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "variations": 1,
+      "base_db": -7,
+      "pitch_jitter": 0.02,
+      "max_distance": 32,
+      "duration_sec": 1.5,
+      "elevenlabs_prompt": "Forbidden parchment scroll unrolled and spent, crisp paper unfurling, a flare of burning arcane ink, low ominous swell and solemn resonant bells, dark fantasy game",
+      "file_rel": "generated/scroll_cast.mp3"
     },
     {
       "id": "enemy_skel_step",
@@ -900,6 +970,62 @@
       "file_rel": "generated/lore_read.mp3"
     },
     {
+      "id": "hub_craft_brew",
+      "category": "loot",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "variations": 1,
+      "base_db": -10,
+      "pitch_jitter": 0.03,
+      "max_distance": 16,
+      "duration_sec": 1.1,
+      "elevenlabs_prompt": "Potion brewed in a small iron cauldron, thick bubbles rising, a brief hiss of steam, glass vial clinking and a soft warm finishing chime, cozy fantasy game, close",
+      "file_rel": "generated/hub_craft_brew.mp3"
+    },
+    {
+      "id": "hub_upgrade_pack",
+      "category": "loot",
+      "bus": "UI",
+      "spatial": false,
+      "loop": false,
+      "variations": 1,
+      "base_db": -13,
+      "pitch_jitter": 0.02,
+      "max_distance": 0,
+      "duration_sec": 1.0,
+      "elevenlabs_prompt": "Leather satchel being tailored larger, stout thread pulled through hide in quick stitches, brass buckle snapping shut, soft two-note reward chime, cozy, close, game interface",
+      "file_rel": "generated/hub_upgrade_pack.mp3"
+    },
+    {
+      "id": "burrow_stash_open",
+      "category": "loot",
+      "bus": "SFX",
+      "spatial": true,
+      "loop": false,
+      "variations": 1,
+      "base_db": -9,
+      "pitch_jitter": 0.04,
+      "max_distance": 18,
+      "duration_sec": 1.0,
+      "elevenlabs_prompt": "Hidden goblin burrow stash pried open, loose dirt and roots pulled aside, a small wooden lid creaking, stolen coins and trinkets shifting inside, close, fantasy game",
+      "file_rel": "generated/burrow_stash_open.mp3"
+    },
+    {
+      "id": "safe_pocket_lock",
+      "category": "loot",
+      "bus": "UI",
+      "spatial": false,
+      "loop": false,
+      "variations": 1,
+      "base_db": -14,
+      "pitch_jitter": 0.02,
+      "max_distance": 0,
+      "duration_sec": 0.5,
+      "elevenlabs_prompt": "Small enchanted pocket sealing shut, two tiny precise metal lock clicks and a soft warm magical ward hum, close, dry, reassuring, game interface",
+      "file_rel": "generated/safe_pocket_lock.mp3"
+    },
+    {
       "id": "extract_start",
       "category": "extraction",
       "bus": "SFX",
@@ -954,6 +1080,20 @@
       "duration_sec": 3.5,
       "elevenlabs_prompt": "Triumphant melancholy dark fantasy chord, deep cathedral bells and shimmering astral crystal resolving into a warm cozy twilight major chord, portal departure",
       "file_rel": "generated/extract_complete.mp3"
+    },
+    {
+      "id": "rep_rank_up",
+      "category": "extraction",
+      "bus": "UI",
+      "spatial": false,
+      "loop": false,
+      "variations": 1,
+      "base_db": -9,
+      "pitch_jitter": 0.0,
+      "max_distance": 0,
+      "duration_sec": 1.8,
+      "elevenlabs_prompt": "Noble reputation rank gained, warm ascending fantasy bells over a soft low horn swell, resolving into a proud shimmering major chord, short ceremonial game fanfare, no voices",
+      "file_rel": "generated/rep_rank_up.mp3"
     }
   ],
   "cyber_occult_variants": [

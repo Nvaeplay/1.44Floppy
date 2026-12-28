@@ -1,8 +1,8 @@
 extends SceneTree
 ## Plays the finished cozy lab from start to Esc, without a window: the cameras, the spells, a
-## whole expedition, from the first siphon to the bank, and Oracle's Bastion from the gate to
-## the vault. Keys and mouse go in as real input
-## events. Lines marked "ok" and "FAIL" are requirements; the rest are measurements.
+## whole expedition, from the first siphon to the bank, Oracle's Bastion from the gate to the
+## vault, and the workshops, the Safe Pocket, the goblins' burrow and the wizard's standing
+## with the Oracles. Keys and mouse go in as real input events. Lines marked "ok" and "FAIL" are requirements; the rest are measurements.
 ##
 ##   godot --headless --path game --script res://cozy_lab/tests/verify_cozy_lab.gd
 ##
@@ -27,6 +27,7 @@ const Foraging := preload("res://cozy_lab/scripts/cozy_foraging.gd")
 const Capture := preload("res://cozy_lab/tools/capture_cozy_matrix.gd")
 const Showcase := preload("res://cozy_lab/tools/capture_extraction_showcase.gd")
 const Phase5 := preload("res://cozy_lab/tools/capture_phase5_showcase.gd")
+const Phase6 := preload("res://cozy_lab/tools/capture_phase6_showcase.gd")
 
 const SCENE := "res://cozy_lab/cozy_lab.tscn"
 const DT := 1.0 / 60.0
@@ -37,6 +38,8 @@ const SHOULDER := CameraRig.Mode.THIRD_PERSON_OTS
 const EYES := CameraRig.Mode.FIRST_PERSON
 const GATE := Vector2(15.0, -12.4)    ## the south arch of the Bastion
 const HALL := Vector3(15.0, 2.0, -15.0)
+## What a new player knows.
+const BASIC_SPELLS: Array[String] = ["arcane_bolt", "aether_surge", "arcane_aegis"]
 
 ## On foot from the hall to the foot of the first stair, and from landing to landing after it.
 const TO_STAIR_1: Array[Vector2] = [Vector2(14.0, -15.0)]
@@ -70,7 +73,7 @@ class Watch extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(watch)
-	create_timer(300.0).timeout.connect(func() -> void:
+	create_timer(600.0).timeout.connect(func() -> void:
 		print("FAIL  timed out")
 		quit(1))
 	_run.call_deferred()
@@ -109,10 +112,20 @@ func _run() -> void:
 	_raiders()
 	_far_waystone()
 	_fresh_start()
+	_safe_pocket()
+	_workshops()
+	_focus()
+	_spellwork()
+	_scrolls()
+	_staff_butt()
+	_oracles()
+	_burrow()
+	_art_versions()
 	_sound()
 	_shots()
 	await _showcase()
 	await _phase5_showcase()
+	await _phase6_showcase()
 
 	title("engine")
 	check(watch.lines.is_empty(), "0 engine errors or warnings (%d seen)" % watch.lines.size())
@@ -297,7 +310,8 @@ func _startup() -> void:
 	check(rig.mode == DIORAMA and main.style.style == Style.Style.HYBRID and main.ascii.mode == AsciiFx.AsciiMode.SUBTLE and outline_follows(),
 			"it opens as a Hybrid diorama with subtle ASCII")
 	var inside: Array[Node] = [main.regions, main.horizon, rig, player, main.creatures, main.ascii, main.bolts_root, main.moon,
-			main.vitals, main.crystals, main.loot, main.audio, main.castle, main.guards, main.foraging]
+			main.vitals, main.crystals, main.loot, main.audio, main.castle, main.guards, main.foraging,
+			main.sanctuary_hub, main.burrows, main.spells, main.melee]
 	check(inside.all(func(n: Node) -> bool: return n.get_parent() == main.world_viewport), "the world is all inside WorldViewport")
 	check(main.hud.get_parent() == main and main.hud.get_index() > main.world_view.get_index() and main.get_node("Backdrop").get_index() == 0,
 			"the overlay lies over it and the backdrop under it")
@@ -632,7 +646,8 @@ func _reveal() -> void:
 	tick()
 	var systems := {"regions": main.regions, "horizon": main.horizon, "player": player, "camera rig": rig, "creatures": main.creatures,
 			"ASCII": main.ascii, "style": main.style, "overlay": main.hud, "vitals": main.vitals, "crystals": main.crystals,
-			"loot": main.loot, "satchel": main.inventory_ui, "plants": main.foraging}
+			"loot": main.loot, "satchel": main.inventory_ui, "plants": main.foraging,
+			"workshops": main.sanctuary_hub, "their card": main.hub_ui, "burrows": main.burrows, "spells": main.spells}
 	for goal: float in [1.0, 0.0]:
 		var key: Key = KEY_B if goal == 1.0 else KEY_QUOTELEFT
 		tap(key)
@@ -755,13 +770,13 @@ func _other_keys() -> void:
 	tap(KEY_F11)
 	check(watch.lines.is_empty(), "F11 does no harm without a window")
 	main.vitals.reset()
-	hold(KEY_D, true)
+	hold(KEY_A, true)
 	hold(KEY_SHIFT, true)
 	for k in 20:
 		live()
 	var pace := player.velocity.length()
 	hold(KEY_SHIFT, false)
-	hold(KEY_D, false)
+	hold(KEY_A, false)
 	live()
 	check(is_equal_approx(pace, Player.SPRINT_SPEED), "Shift sprints at %.1f m/s" % pace)
 
@@ -846,6 +861,7 @@ func _mana() -> void:
 	check(down == "aether_surge" and main.vitals.get_active_spell().id == "arcane_bolt", "and so does the wheel")
 
 	var refused := 0
+	var thrusts := main.melee.thrusts_total
 	for what: String in ["Z", "Space", "LMB"]:
 		_settle()
 		main.vitals.mana = 5.0
@@ -859,6 +875,7 @@ func _mana() -> void:
 		live_calm()
 		refused += int(main.bolts.is_empty() and absf(main.vitals.mana - 5.0) < 0.1 and main.audio.events_fired > sounds)
 	check(refused == 3, "without the mana Z, Space and LMB only make a sound")
+	check(main.melee.thrusts_total > thrusts, "and thrust the staff instead")
 	main.vitals.mana = 100.0
 	wait(30)
 	check(main.bolts.is_empty(), "and nothing goes off later, once there is some")
@@ -944,9 +961,10 @@ func _said(what: String) -> bool:
 ## `floor_y` picks the floor inside the castle; outdoors it is the ground.
 func _stand_by(node_id: String, spot: Vector2, near: float, far: float, floor_y := NAN) -> bool:
 	hold(KEY_F, false)
-	for gap: float in [near, (near + far) * 0.5, far]:
-		for k in 24:
-			var at := spot + Vector2.from_angle(TAU * k / 24.0) * gap
+	for share: float in [0.0, 0.5, 1.0, 0.25, 0.75]:
+		var gap := lerpf(near, far, share)
+		for k in 48:
+			var at := spot + Vector2.from_angle(TAU * k / 48.0) * gap
 			var foot := ground(at.x, at.y) if is_nan(floor_y) else Vector3(at.x, floor_y, at.y)
 			player.ground_pos.y = foot.y
 			if not player.is_open(at.x, at.y):
@@ -1396,7 +1414,7 @@ func _finds() -> void:
 	check(lost.is_empty(), "every crystal can be reached %s" % ", ".join(lost))
 	lost.clear()
 	for plant in main.foraging.plants:
-		if not _stand_by(plant.node_id, Vector2(plant.position.x, plant.position.z), 0.7, 1.8):
+		if not _stand_by(plant.node_id, Vector2(plant.position.x, plant.position.z), 0.7, 2.1):
 			lost.append(plant.node_id)
 	check(lost.is_empty(), "every plant can be reached %s" % ", ".join(lost))
 	var rares := []
@@ -1541,6 +1559,8 @@ func _wardens() -> void:
 	check(_said("Vault Seal Taken") and main.guards.get_stats().seals == 0, "and its seal is there for the taking")
 	main.reset_lab()
 	check(not main.guards.is_faction_hostile() and warden.hp == Guards.HP and warden.state == Guards.State.NEUTRAL_PATROL, "R makes peace")
+	check(main.reputation.wanted and main.reputation.bounty_gold > 0, "but the Oracles still want %d g for it" % main.reputation.bounty_gold)
+	_make_peace()
 
 
 func _theft() -> void:
@@ -1574,6 +1594,7 @@ func _theft() -> void:
 		main.creatures.reset()
 		ticks += 1
 	check(_said("You Were Defeated") and main.cur_floor == 0 and not main.guards.is_faction_hostile(), "standing about there costs the satchel after %.0f s" % (ticks * DT))
+	_make_peace()
 
 
 func _foraging() -> void:
@@ -1764,6 +1785,542 @@ func _fresh_start() -> void:
 	main.reset_lab()
 
 
+# The workshops, the magic and the Oracles
+
+## Everything learnt, bought, owed and tucked away is gone, as for a new player.
+func _start_over() -> void:
+	main.ledger.gold = 0
+	main.ledger.stash.clear()
+	main.ledger.satchel_tier = 1
+	main.ledger.unlocked_spells.assign(BASIC_SPELLS)
+	main.ledger.staff_focus_tier = 0
+	main.inventory.set_satchel_tier(1)
+	# Opening it is what lays out its slots.
+	main.inventory_ui.set_open(true)
+	main.inventory_ui.set_open(false)
+	main.inventory.load_safe_pocket([])
+	main._sync_safe_pocket()
+	main._sync_learning()
+	main.vitals.active_spell = 0
+	_make_peace()
+	main._set_art_version(true)
+	main.reset_lab()
+
+
+## The Oracles have never heard of the wizard.
+func _make_peace() -> void:
+	main.reputation.reset()
+	main.guards.reset()
+	main._sync_standing()
+
+
+func _tucked() -> Array:
+	return main.inventory.safe_pocket.map(func(s: Dictionary) -> String: return s.item_id)
+
+
+## Brings the wizard down with one blow, wherever they are.
+func _strike_down() -> void:
+	main.vitals.health = 1.0
+	main._on_player_hit(50.0, player.ground_pos + Vector3.RIGHT)
+	live_calm()
+
+
+## Turns the active spell round to this one with 4.
+func _wield(spell_id: String) -> bool:
+	for k in 8:
+		if main.vitals.get_active_spell().id == spell_id:
+			return true
+		tap(KEY_4)
+	return false
+
+
+## The overlook, with nobody about.
+func _field() -> void:
+	main.reset_lab()
+	main.warp_to(0)
+	tick()
+	main.creatures.reset()
+
+
+func _safe_pocket() -> void:
+	title("Safe Pocket")
+	_start_over()
+	var ui := main.inventory_ui
+	main.inventory.add_item("void_prism", 1)
+	main.inventory.add_item("ash_scroll", 3)
+	tap(KEY_TAB)
+	ui.select_slot(0)
+	var sounds := main.audio.events_fired
+	ui.safe_button.pressed.emit()
+	check(_tucked() == ["void_prism"] and _count("void_prism") == 0 and main.audio.events_fired > sounds, "Move to Safe tucks the Void Prism away, with a sound")
+	ui.select_slot(1)
+	ui.safe_button.pressed.emit()
+	check(_tucked() == ["void_prism"] and _count("ash_scroll") == 3, "one pocket holds one thing")
+	tap(KEY_TAB)
+	live_calm()
+	check(main.hud.standing_pill.text == "Oracles: Outsider 0 · Safe Pocket: 1/1", "the overlay says %s" % main.hud.standing_pill.text)
+	check(main.ledger.safe_pocket.size() == 1 and main.ledger.safe_pocket[0].item_id == "void_prism", "and it is written down at once")
+
+	var stolen: Dictionary = main._lose_to_thief(null)
+	check(stolen.get("id", "") == "ash_scroll", "a thief gets an Ash Scroll, not the dearer thing in the pocket")
+	main.inventory.clear()
+	check(main._lose_to_thief(null).is_empty() and _tucked() == ["void_prism"], "and nothing at all once only the pocket is full")
+
+	main.warp_to(4)
+	main.inventory.add_item("ash_scroll", 3)
+	_strike_down()
+	var home: Vector3 = Layout.REGIONS[0].warp_pos
+	check(_said("You Were Defeated") and main.inventory.used_slots() == 0 and here().distance_to(Vector2(home.x, home.z)) < 0.1, "defeat costs the satchel")
+	check(_tucked() == ["void_prism"] and main.ledger.safe_pocket.size() == 1, "but not what is in the Safe Pocket")
+
+	main.inventory.add_item("ash_scroll", 1)
+	main._extract()
+	check(_stashed() == 1 and _tucked() == ["void_prism"] and main.ledger.safe_pocket.size() == 1, "banking leaves it there too")
+	var seed_was := main.expedition_seed
+	tap(KEY_R)
+	check(_tucked() == ["void_prism"], "and so does R")
+	main.expedition_seed = seed_was
+
+
+## Presses the one button on an offer of the workshops.
+func _deal(offer: Node) -> void:
+	(offer.find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+
+
+func _workshops() -> void:
+	title("workshops")
+	_start_over()
+	var ui := main.hub_ui
+	var ledger := main.ledger
+	var names: Array[String] = []
+	for id: String in Phase6.WORKSHOPS:
+		var spot: Vector3 = Phase6.WORKSHOPS[id]
+		if not _stand_by(id, Vector2(spot.x, spot.z), 1.4, 2.4):
+			check(false, "%s: no way to stand by it" % id)
+			continue
+		var offered := main.hud.prompt_text.text
+		hold(KEY_F, true)
+		live_calm()
+		live_calm()
+		hold(KEY_F, false)
+		live_calm()
+		if offered.begins_with("[F] Open ") and ui.is_open() and ui.station == id and not main.hud.prompt_panel.visible:
+			names.append(offered.trim_prefix("[F] Open "))
+		tap(KEY_ESCAPE if id == "lectern" else KEY_TAB)
+		if ui.is_open() or main.inventory_ui.is_open():
+			check(false, "%s stays open" % id)
+	check(names.size() == 3 and not leaving, "F opens %s; Tab and Esc shut them" % ", ".join(names))
+
+	ui.open_station("tailor")
+	var from := here()
+	var seed_was := main.expedition_seed
+	for key: Key in [KEY_Z, KEY_K, KEY_R]:
+		tap(key)
+	hold(KEY_W, true)
+	for k in 20:
+		live_calm()
+	hold(KEY_W, false)
+	check(ui.is_open() and here().distance_to(from) < 0.01 and main.bolts.is_empty() and not main.melee.is_thrusting() and main.expedition_seed == seed_was,
+			"with one open the wizard neither walks nor fights, and R waits")
+
+	_deal(ui.pack_offers[2])
+	check(ledger.satchel_tier == 1 and main.inventory.max_slots == 10, "nothing is sold to an empty purse")
+	ledger.gold = 2000
+	ledger.stash.merge({
+		"frag_verdant_shard": 2, "silverleaf_herb": 4, "moonveil_shroom": 1, "frag_aetherite": 6, "frag_voidglass": 1, "starbloom_lily": 1,
+		"river_charm": 1,
+	}, true)
+	ui.open_station("tailor")
+	var sounds := main.audio.events_fired
+	_deal(ui.pack_offers[2])
+	live_calm()
+	check(ledger.satchel_tier == 2 and ledger.gold == 1720 and main.inventory.max_slots == 12 and main.inventory.safe_pocket_capacity() == 2
+			and player.backpack.tier == 2 and main.audio.events_fired > sounds, "the tailor sews a bigger satchel for 280 g: 12 slots, 2 safe ones and a new pack to wear")
+	_deal(ui.provision_offers.moss_tonic)
+	check(ledger.gold == 1685 and _count("moss_tonic") + int(ledger.stash.get("moss_tonic", 0)) == 1, "and sells a Moss Tonic for 35 g")
+	ui.open_station("cauldron")
+	_deal(ui.recipe_offers.greater_salve)
+	check(ledger.gold == 1670 and _count("greater_salve") + int(ledger.stash.get("greater_salve", 0)) == 1 and not ledger.stash.has("moonveil_shroom"),
+			"the cauldron brews a Greater Herbal Salve out of the herbs in the stash")
+	ui.open_station("lectern")
+	_deal(ui.spell_offers.aether_snare)
+	check(not main.vitals.is_spell_unlocked("aether_snare") and ledger.gold == 1670, "the lectern teaches no snare to an Outsider")
+	_deal(ui.spell_offers.phase_blink)
+	_deal(ui.focus_offers[1])
+	check(main.vitals.is_spell_unlocked("phase_blink") and "phase_blink" in ledger.unlocked_spells and main.vitals.staff_focus_tier == 1
+			and ledger.staff_focus_tier == 1 and ledger.gold == 1310, "but Phase Blink for 160 g, and a finer staff focus for 200 g")
+	ledger.stash.oracle_codex_folio = 4
+	ui.open_station("lectern")
+	for k in 3:
+		ui.relic_buttons.oracle_codex_folio.pressed.emit()
+	check(main.reputation.standing == 360 and main.reputation.get_rank().name.contains("Acolyte"), "three folios handed in make the wizard an %s" % main.reputation.get_rank().name)
+	_deal(ui.spell_offers.aether_snare)
+	_deal(ui.spell_offers.starlight_nova)
+	check(main.vitals.is_spell_unlocked("aether_snare") and main.vitals.is_spell_unlocked("starlight_nova") and ledger.gold < 1310, "who may learn the snare and the nova")
+	ui.open_station("tailor")
+	var gold := ledger.gold
+	ui.sell_button.pressed.emit()
+	check(ledger.gold > gold and _stashed() == 0, "Sell Stash brings in %d g" % (ledger.gold - gold))
+	ui.close()
+	live_calm()
+	check(main.hud.standing_pill.text.contains("Acolyte 360") and main.hud.standing_pill.text.contains("Safe Pocket: 0/2"), "the overlay says %s" % main.hud.standing_pill.text)
+	var known: int = main.vitals.unlocked_spells.size()
+	tap(KEY_R)
+	main.expedition_seed = seed_was
+	main.reset_lab()
+	check(known == 6 and main.vitals.unlocked_spells.size() == known and main.vitals.staff_focus_tier == 1 and main.inventory.max_slots == 12
+			and main.reputation.standing == 360, "and all of it is still there on the next expedition")
+
+
+func _focus() -> void:
+	title("staff focus")
+	var plain: float = _crystal_of("aetherite").spec.siphon_time
+	var times: Array[float] = []
+	for tier in [0, 1, 3]:
+		main.vitals.set_staff_focus_tier(tier)
+		main.reset_lab()
+		var crystal := _crystal_of("aetherite")
+		_stand_by(crystal.node_id, crystal.at(), 1.9, 2.6)
+		main.vitals.mana = 10.0
+		var ticks := 0
+		hold(KEY_F, true)
+		while not crystal.spent and ticks < 500:
+			live_calm()
+			ticks += 1
+		hold(KEY_F, false)
+		live_calm()
+		times.append(ticks * DT)
+	check(absf(times[0] - plain) < 0.05 and absf(times[1] - plain / 1.15) < 0.05 and absf(times[2] - plain / 1.25) < 0.05,
+			"a crystal takes %.2f s, %.2f s with the first focus and %.2f s with the last" % times)
+	main._sync_learning()
+
+
+func _spellwork() -> void:
+	title("blink, snare and nova")
+	_field()
+	main.vitals.reset()
+	var from := player.ground_pos
+	var way := Vector3.ZERO
+	for k in 16:
+		var turn := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 16.0)
+		var landing: Dictionary = main.spells.find_blink(from, turn, from.y)
+		if landing.ok and landing.dist > 4.4:
+			way = turn
+			break
+	check(way != Vector3.ZERO and _wield("phase_blink"), "4 comes round to the blink")
+	tick(Vector2.ZERO, false, from + way * 6.0)
+	check(main.hud.spell_pill.text.contains("Blink") and main.hud.spell_pill.text.contains("16"), "the overlay says %s" % main.hud.spell_pill.text)
+	var sounds := main.audio.events_fired
+	var mana := main.vitals.mana
+	tick(Vector2.ZERO, false, from + way * 6.0, true)
+	var gone := player.ground_pos - from
+	check(absf(Vector2(gone.x, gone.z).length() - 4.5) < 0.3 and gone.normalized().dot(way) > 0.95 and main.bolts.is_empty(),
+			"it takes the wizard %.1f m that way, and no bolt with it" % gone.length())
+	check(absf(mana - main.vitals.mana - 16.0) < 0.3 and main.audio.events_fired == sounds + 1, "for 16 mana and one sound")
+	from = player.ground_pos
+	wait(40)
+	mana = main.vitals.mana
+	tick(Vector2.ZERO, false, from + way * 6.0, true)
+	tick()
+	check(player.ground_pos.distance_to(from) < 0.1 and main.vitals.mana >= mana, "and not again so soon")
+
+	# Close against the south wall of the Bastion.
+	main.vitals.reset()
+	var by_wall := Vector3.INF
+	var z := -8.0
+	while z > -13.0 and by_wall == Vector3.INF:
+		var foot := ground(22.0, z)
+		if player.is_open(foot.x, foot.z) and not main.spells.find_blink(foot, Vector3.FORWARD, foot.y).ok:
+			by_wall = foot
+		z -= 0.05
+	if by_wall == Vector3.INF:
+		check(false, "no wall to blink at")
+	else:
+		_stand_in(by_wall)
+		main.vitals.reset()
+		from = player.ground_pos
+		tick(Vector2.ZERO, false, by_wall + Vector3.FORWARD * 5.0, true)
+		check(player.ground_pos.distance_to(from) < 0.05 and main.vitals.mana == main.vitals.max_mana, "a blink into a wall comes to nothing, and costs nothing")
+
+	var guard := main.creatures.guards[0]
+	_provoke(guard)
+	main.vitals.reset()
+	_wield("aether_snare")
+	tick(Vector2.ZERO, false, guard.position, true)
+	var held := guard.position
+	check(guard.snared > 0.0 and absf(main.vitals.mana - (main.vitals.max_mana - 18.0)) < 0.3, "a snare catches %s for 18 mana" % guard.name)
+	wait(150)
+	check(guard.position.distance_to(held) < 1.0 and main.vitals.health == main.vitals.max_health, "    which crawls %.1f m in 2.5 s, and strikes nobody" % guard.position.distance_to(held))
+	var ticks := 0
+	while main.vitals.health == main.vitals.max_health and ticks < 600:
+		tick()
+		ticks += 1
+	check(main.vitals.health < main.vitals.max_health, "    and comes on again once it is over")
+
+	_provoke(guard)
+	main.vitals.reset()
+	_wield("starlight_nova")
+	var hp := guard.hp
+	var apart := guard.at().distance_to(here())
+	tick(Vector2.ZERO, false, guard.position, true)
+	var spent := main.vitals.max_mana - main.vitals.mana
+	var bright := 0.0
+	var thrown := 0.0
+	for k in 40:
+		tick()
+		bright = maxf(bright, main.reveal)
+		thrown = maxf(thrown, guard.at().distance_to(here()) - apart)
+	check(guard.hp == hp - 1 and thrown > 1.0 and absf(spent - 28.0) < 0.3, "a nova strikes %s and throws it back %.1f m, for 28 mana" % [guard.name, thrown])
+	for k in 180:
+		live_calm()
+	check(bright > 0.3 and main.reveal == 0.0 and main.reveal_target == 0.0, "    and lays the circuit bare for a moment, up to %.0f%%" % (bright * 100.0))
+	main.vitals.active_spell = 0
+
+
+## Reads a scroll out of the open satchel.
+func _use_scroll(item_id: String) -> void:
+	main.inventory.clear()
+	main.inventory.add_item(item_id, 1)
+	tap(KEY_TAB)
+	main.inventory_ui.select_slot(0)
+	main.inventory_ui.use_button.pressed.emit()
+
+
+func _scrolls() -> void:
+	title("forbidden scrolls")
+	_field()
+	main.vitals.reset()
+	main.vitals.mana = 3.0
+	_use_scroll("scroll_chain_surge")
+	check(main.bolts.size() == 3 and main.vitals.mana == 3.0 and _count("scroll_chain_surge") == 0, "Chain Surge lets three bolts go, free of mana, and is spent")
+	if main.inventory_ui.is_open():
+		tap(KEY_TAB)
+	_settle()
+	main.creatures.reset()
+	_use_scroll("scroll_time_ward")
+	check(main.vitals.is_shielded() and main.vitals.shield_timer > 5.0 and _count("scroll_time_ward") == 0, "Time Ward wards the wizard for %.0f s" % main.vitals.shield_timer)
+	if main.inventory_ui.is_open():
+		tap(KEY_TAB)
+	main.warp_to(6)
+	tick()
+	main.creatures.reset()
+	_use_scroll("scroll_astral_recall")
+	if main.inventory_ui.is_open():
+		tap(KEY_TAB)
+	live_calm()
+	check(here().distance_to(Vector2(10.0, 12.0)) < 1.5, "Astral Recall leads home from the briar")
+	main.reset_lab()
+
+
+func _staff_butt() -> void:
+	title("staff thrust")
+	var guard := main.creatures.guards[0]
+	for what: String in ["K", "MMB", "Z without mana"]:
+		_provoke(guard)
+		var near := guard.at() + guard.at().direction_to(here()) * 1.6
+		player.teleport_to(ground(near.x, near.y), 0.0)
+		main.vitals.reset()
+		main.vitals.mana = 0.0 if what == "Z without mana" else 50.0
+		var hp := guard.hp
+		var breath := main.vitals.stamina
+		var mana := main.vitals.mana
+		var thrusts := main.melee.thrusts_total
+		look_at(guard.position)
+		match what:
+			"K": tap(KEY_K)
+			"MMB":
+				button(MOUSE_BUTTON_MIDDLE, in_window(guard.position), true)
+				button(MOUSE_BUTTON_MIDDLE, in_window(guard.position), false)
+			_: tap(KEY_Z)
+		tick(Vector2.ZERO, false, guard.position)
+		var spent := breath - main.vitals.stamina
+		for k in 20:
+			tick()
+		check(main.melee.thrusts_total == thrusts + 1 and guard.hp == hp - 1 and main.bolts.is_empty() and absf(spent - 10.0) < 0.5 and main.vitals.mana >= mana,
+				"%s strikes %s with the butt of the staff, for breath and no mana" % [what, guard.name])
+
+	_field()
+	main.vitals.stamina = 0.0
+	main.vitals.exhausted = true
+	var thrusts := main.melee.thrusts_total
+	tap(KEY_K)
+	live_calm()
+	check(main.melee.thrusts_total == thrusts + 1 and main.vitals.stamina >= 0.0, "even out of breath the wizard has the staff")
+	wait(60)
+	thrusts = main.melee.thrusts_total
+	main.vitals.reset()
+	rig.set_mode(EYES, true)
+	for k in 60:
+		live_calm()
+	var grip := rig.staff.transform
+	tap(KEY_K)
+	var most := 0.0
+	for k in 40:
+		live_calm()
+		most = maxf(most, rig.staff.position.distance_to(grip.origin))
+	for k in 60:
+		live_calm()
+	check(main.melee.thrusts_total == thrusts + 1 and most > 0.05 and rig.staff.position.distance_to(grip.origin) < 0.03,
+			"in first person the staff goes out %.2f m and comes back to hand" % most)
+	main.reset_lab()
+
+
+## Opens the vault's astrolabe chest, with the wardens at their posts or all sent below.
+func _rob(is_seen: bool) -> Loot.Chest:
+	var relic := _find_chest("castle_f3_astrolabe")
+	_stand_by(relic.chest_id, Vector2(relic.position.x, relic.position.z), 1.6, 2.2, relic.position.y)
+	var ticks := 0
+	hold(KEY_F, true)
+	while not relic.looted and ticks < 120:
+		if not is_seen:
+			for name_part: String in ["Sigrun", "Thane"]:
+				_warden(name_part).position = HALL
+		live_calm()
+		ticks += 1
+	hold(KEY_F, false)
+	return relic
+
+
+func _oracles() -> void:
+	title("standing with the Oracles")
+	_start_over()
+	var rep := main.reputation
+	var relic := _rob(false)
+	check(relic.looted and not main.guards.was_last_theft_witnessed() and rep.standing == 0 and not rep.wanted, "a relic taken while nobody looks is nobody's business")
+
+	_start_over()
+	rep.standing = 90
+	relic = _rob(true)
+	live_calm()
+	check(relic.looted and main.guards.was_last_theft_witnessed() and rep.wanted and rep.standing < 90 and rep.bounty_gold >= 120 and main.guards.is_faction_hostile(),
+			"in plain sight it costs %d standing and puts %d g on the wizard's head" % [90 - rep.standing, rep.bounty_gold])
+	check(main.hud.standing_pill.text.begins_with("Oracles: WANTED %d g" % rep.bounty_gold), "the overlay says %s" % main.hud.standing_pill.text)
+	var fine := rep.bounty_gold
+	_strike_down()
+	main.reset_lab()
+	check(rep.wanted and rep.bounty_gold == fine, "neither defeat nor a new expedition settles it")
+	var warden := _warden("Maren")
+	_stand_in(warden.position + Vector3(0.0, 0.0, 2.2))
+	var ticks := 0
+	while not main.guards.is_faction_hostile() and ticks < 120:
+		live_calm()
+		ticks += 1
+	check(main.guards.is_faction_hostile(), "and the wardens come at the wizard on sight")
+
+	main.warp_to(0)
+	main.ledger.gold = fine - 1
+	main.hub_ui.open_station("lectern")
+	main.hub_ui.fine_button.pressed.emit()
+	check(rep.wanted and main.ledger.gold == fine - 1, "a fine paid short is not paid")
+	main.ledger.gold = fine + 5
+	main.hub_ui.open_station("lectern")
+	main.hub_ui.fine_button.pressed.emit()
+	check(not rep.wanted and rep.bounty_gold == 0 and main.ledger.gold == 5, "%d g at the lectern clear the name" % fine)
+	main.hub_ui.close()
+	main.vitals.reset()
+	_stand_in(warden.position + Vector3(0.0, 0.0, 2.2))
+	for k in 90:
+		live_calm()
+	check(not main.guards.is_faction_hostile() and main.vitals.health == main.vitals.max_health, "and the wardens let the wizard be again")
+	_start_over()
+
+
+func _burrow() -> void:
+	title("the goblins' burrow")
+	_start_over()
+	var thief: Creatures.Thief
+	for goblin in main.creatures.goblins:
+		if goblin.archetype == "thief" and goblin.region == "root_hollow":
+			thief = goblin
+	main.warp_to(2)
+	tick()
+	main.creatures.reset()
+	var at := stand_off(thief, 6.0)
+	if at == Vector2.INF:
+		check(false, "nowhere to wait for the thief")
+		return
+	# With its back to the nest.
+	var away := thief.at().direction_to(at)
+	player.teleport_to(ground(at.x, at.y), atan2(-away.x, -away.y))
+	rig.jump_to(player.visual_position())
+	main.inventory.add_item("void_prism", 1)
+	main.inventory.move_to_safe_pocket(0)
+	main.inventory.add_item("ash_scroll", 2)
+	var ticks := 0
+	while thief.stolen_item.is_empty() and ticks < 2400:
+		_alone(thief)
+		ticks += 1
+	check(thief.stolen_item.get("id", "") == "ash_scroll" and _tucked() == ["void_prism"], "a real thief takes an Ash Scroll and leaves the Void Prism in the Safe Pocket")
+	var taken: int = 2 - _count("ash_scroll")
+	# It hides its loot once the wizard is far off.
+	main.warp_to(0)
+	ticks = 0
+	while main.burrows.get_active_burrow_markers().is_empty() and ticks < 3600:
+		_alone(thief)
+		ticks += 1
+	var markers: Array = main.burrows.get_active_burrow_markers()
+	check(markers.size() == 1 and markers[0].region == "root_hollow" and markers[0].count == 1 and thief.stolen_item.is_empty(),
+			"left alone it stashes that in its burrow after %.0f s" % (ticks * DT))
+	if markers.is_empty():
+		return
+	var spot: Vector3 = markers[0].pos
+	var had := _count("ash_scroll")
+	check(_stand_by(markers[0].burrow_id, Vector2(spot.x, spot.z), 1.2, 2.3)
+			and main.hud.prompt_text.text == "[Hold F] Recover Stolen Loot from Goblin Burrow", "the burrow offers %s" % main.hud.prompt_text.text)
+	hold(KEY_F, true)
+	ticks = 0
+	while not main.burrows.get_active_burrow_markers().is_empty() and ticks < 120:
+		live_calm()
+		ticks += 1
+	hold(KEY_F, false)
+	live_calm()
+	check(absf(ticks * DT - 0.65) < 0.1 and _count("ash_scroll") == had + taken and _said("Loot Recovered"), "%.2f s of F bring it back" % (ticks * DT))
+	_start_over()
+
+
+## Whether a part of the lab is in Version B.
+func _is_refined(part: Object) -> bool:
+	for flag: String in ["art_v2", "_art_v2", "_use_v2"]:
+		if flag in part:
+			return part.get(flag)
+	return false
+
+
+func _art_versions() -> void:
+	title("art versions A and B")
+	main.reset_lab()
+	var parts: Array[Object] = [player, main.castle, main.guards, main.creatures, main.burrows, main.sanctuary_hub, main.foraging, main.crystals,
+			main.loot, main.regions, main.inventory_ui, main.hub_ui]
+	var all_in := func(is_b: bool) -> bool:
+		return main.art_v2 == is_b and parts.all(func(part: Object) -> bool: return _is_refined(part) == is_b)
+	check(parts.size() == 12 and all_in.call(true), "the lab opens in Version B, all 12 parts of it")
+	for round_no in 2:
+		tap(KEY_U)
+		live_calm()
+		var was_a: bool = all_in.call(false) and _said("Art: Version A")
+		tap(KEY_U)
+		live_calm()
+		check(was_a and all_in.call(true) and _said("Art: Version B"), "U takes them all to Version A and back, time %d" % (round_no + 1))
+	tap(KEY_TAB)
+	main.inventory_ui.art_button.pressed.emit()
+	check(all_in.call(false) and main.inventory_ui.art_button.text.begins_with("Art [U]: A"), "so does the satchel's %s" % main.inventory_ui.art_button.text)
+	tap(KEY_TAB)
+
+	# Every place wakes in Version A as well.
+	for index in Layout.REGIONS.size():
+		main.warp_to(index)
+		live_calm()
+	_stand_in(Vector3(18.0, 10.4, -16.5))
+	tap(KEY_B)
+	for k in 60:
+		live_calm()
+	var seed_was := main.expedition_seed
+	tap(KEY_R)
+	main.expedition_seed = seed_was
+	check(all_in.call(false), "Version A lasts through warps, the reveal and R")
+	_start_over()
+
+
 func _sound() -> void:
 	title("sound")
 	var stats := main.audio.get_stats()
@@ -1824,6 +2381,8 @@ func _shots() -> void:
 func _showcase() -> void:
 	title("showcase shots")
 	root.size = Showcase.CAPTURE_SIZE
+	# The satchel is pictured beside something banked before.
+	main.ledger.stash.merge({"ash_scroll": 2, "river_charm": 1})
 	for shot in Showcase.SHOTS:
 		Showcase.pose(main, shot)
 		for left in range(shot.ticks, 0, -1):
@@ -1915,6 +2474,61 @@ func _phase5_showcase() -> void:
 			note("wizard at %s on floor %d, banner '%s', prompt '%s'" % [player.ground_pos, main.cur_floor, hud.banner_info.text, hud.prompt_text.text])
 	root.size = WINDOW
 	main.reset_lab()
+	main.set_style(Style.Style.HYBRID)
+	tick()
+
+
+func _phase6_showcase() -> void:
+	title("phase 6 shots")
+	check(Phase6.SHOTS.size() == 6 and Phase6.CAPTURE_SIZE == Vector2i(1920, 1080), "%d shots" % Phase6.SHOTS.size())
+	root.size = Phase6.CAPTURE_SIZE
+	var views := {}
+	for shot in Phase6.SHOTS:
+		Phase6.pose(main, shot)
+		for left in range(shot.ticks, 0, -1):
+			Phase6.play(main, shot, left)
+		await process_frame
+		await process_frame
+		var hud := main.hud
+		var card: String = shot.get("card", "")
+		var spots: Dictionary = shot.shows.duplicate()
+		if card.is_empty():
+			spots["backpack"] = player.backpack_world_position()
+		var missing: Array[String] = []
+		for spot: String in spots:
+			var at := in_window(spots[spot])
+			if rig.active_camera().is_position_behind(spots[spot]) \
+					or not Rect2(Vector2(60, 60), Vector2(Phase6.CAPTURE_SIZE) - Vector2(120, 120)).has_point(at):
+				missing.append("%s is out of the picture" % spot)
+			elif not is_clear(rig.active_camera().global_position, spots[spot], 1.5 if spot == "backpack" else shot.spare):
+				missing.append("%s is behind something" % spot)
+			for cover: Control in [hud.panel, hud.banner, hud.vitals_panel, hud.prompt_panel]:
+				if cover.visible and cover.get_global_rect().has_point(at):
+					missing.append("%s is under %s" % [spot, cover.name])
+		views[shot.id] = rig.active_camera().global_transform
+		var is_ready: bool = rig.mode == SHOULDER and rig.is_settled() and here().distance_to(shot.at) < 0.25 and main.art_v2 == shot.v2 \
+				and player.backpack.fill > 0.5 and player.backpack.tier == 2 and hud.toasts.is_empty() \
+				and _tucked() == [Phase6.TUCKED] and not main.guards.is_faction_hostile()
+		var seen: Array = spots.keys()
+		match card:
+			"satchel":
+				seen = ["the open satchel"]
+				is_ready = is_ready and main.inventory_ui.is_open() and main.inventory_ui.art_button.text.begins_with("Art [U]: B")
+			"cauldron":
+				seen = ["the open cauldron"]
+				is_ready = is_ready and main.hub_ui.is_open() and main.hub_ui.station == card and main.hub_ui.standing_label.text.contains("Seeker")
+			_:
+				is_ready = is_ready and not main.inventory_ui.is_open() and not main.hub_ui.is_open()
+		if shot.has("snare"):
+			is_ready = is_ready and hud.prompt_text.text.contains("Recover Stolen Loot") and main.melee.is_thrusting() and not main.spells.effects.is_empty() 					and main.creatures.goblins.any(func(goblin: Creatures.Goblin) -> bool: return goblin.at().distance_to(Vector2(shot.snare.x, shot.snare.z)) < 0.1)
+		check(is_ready and missing.is_empty(), "%s shows %s" % [shot.id, ", ".join(seen)])
+		for line in missing:
+			note(line)
+		if not is_ready:
+			note("wizard at %s, prompt '%s', %d toasts" % [player.ground_pos, hud.prompt_text.text, hud.toasts.size()])
+	check(views["04_mountainside_castle_v2"].is_equal_approx(views["05_mountainside_castle_v1_compare"]), "both versions of the castle are framed alike")
+	root.size = WINDOW
+	_start_over()
 	main.set_style(Style.Style.HYBRID)
 	tick()
 

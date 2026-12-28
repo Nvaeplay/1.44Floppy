@@ -19,9 +19,12 @@
 
 ---
 
-## 3. World Architecture & Scale Path (Locked Q7)
-- **Map 1 — The Moonlit Basin (`game/cozy_lab/`, currently `88 m × 88 m`, 8 interconnected regions, `4,348 m²` playable + 3-floor Castle):** Official primary vertical-slice raid map covering Sanctuary, Oracle's Bastion (3 floors + North Postern & East Arch exits), Whispering Root-Hollow, Sunken Waystone Cove, Emerald Fen & Herbalist Glade, Starlit Moor & Oracle Terrace (2nd Waystone), Briarwood Deep & Goblin Hollow (Root Grotto), and Moonfall Ruins.
-- **Map 2 — Bright Sands–Scale Province (`game/province/`, `640 m × 640 m`):** Scheduled for **Phase 8**, once the full Progression Loop (Phase 6) and Multiplayer Trio Co-op (Phase 7) are proven rock-solid.
+## 3. World Architecture & Target Scale Path (Updated 2026-12-25)
+- **Current Playable Slice — The Moonlit Basin (`game/cozy_lab/`, currently `88 m × 88 m`, 8 interconnected regions, `4,348 m²` playable + 3-floor mountainside Castle):** Vertical-slice raid map covering Sanctuary, Oracle's Bastion (3 floors + North Postern & East Arch exits), Whispering Root-Hollow, Sunken Waystone Cove, Emerald Fen & Herbalist Glade, Starlit Moor & Oracle Terrace (2nd Waystone), Briarwood Deep & Goblin Hollow (Root Grotto), and Moonfall Ruins.
+- **Long-Term Target World Dimensions — Bright Sands Scale (*The Cycle: Frontier*), Original Geography Only:**
+  - **Layout copying is deprecated:** Do **NOT** copy Bright Sands' layout, POI arrangement, or map geometry (the earlier `game/province/` prototype remains preserved purely as a historical archive).
+  - **Target playable dimensions:** Eventually scale **1.44 Floppy's own original cozy dark-fantasy world** up to the **overall dimensions and traversal scale of Bright Sands** (`~1.5 km × 1.5 km` to `~2.0 km × 2.0 km` open extraction basin, roughly `2–4 km²` total footprint, streamed through an active neighborhood window with geographically consistent macro-LOD distant vistas).
+  - **Scaling discipline:** Grow the original world organically (rolling valleys, mountain-integrated strongholds, deep forests, ruins, rivers, and multiple extraction routes) rather than inflating empty flat ground or pasting Bright Sands' floorplan.
 
 ---
 
@@ -74,3 +77,12 @@
 
 ## 9. Multiplayer & Single-Player Coexistence
 - Every Phase 6 progression module (`CozyShop`, `CozyCrafting`, `CozySpellbook`, `CozyReputation`, `CozyInventory` Safe Pocket) is architected as a **pure, deterministic, JSON-serializable state service** cleanly separated from Godot UI & 3D scene nodes — enabling **Phase 7 Trio Co-op (`ENetMultiplayerPeer`)** without rewriting economy, spell, or reputation logic.
+
+---
+
+## 10. Standing Asset Retention & Tier-Repurposing Policy
+- **Retain ALL generated 3D/art assets permanently** — never delete or overwrite earlier/simpler Version A assets when creating refined Version B models.
+- **Repurpose earlier assets into progression tiers & world variety** to conserve tokens and enrich visual progression:
+  - **Wizard Backpacks:** Version A satchel serves as starter **Tier 0–1** (`Worn Cloth Pouch` / `Weathered Leather Messenger Satchel`); Astra 6.3's refined `backpack_v2.glb` serves as upgraded **Tier 2–3** (`Arcane Explorer's Pack` / `Master Relic Satchel`, with enhanced gold/crystal trim at Tier 3).
+  - **Chests & Reliquaries:** Earlier wooden `loot_chest.glb` serves Floor 1 / outer common chests; Astra 6.3's ornate `castle_reliquary_chest_v2.glb` serves protected Floor 2–3 Oracle Vault chests.
+  - **Flora, Crystals, Ruins & NPCs:** Earlier models remain available for common/outskirts variants and live `[U]` A/B comparison while refined Version B models elevate higher tiers, upgraded hubs, and focal landmarks.

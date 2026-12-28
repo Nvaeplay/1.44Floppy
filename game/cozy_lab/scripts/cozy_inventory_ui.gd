@@ -1,6 +1,6 @@
 extends CanvasLayer
-## The satchel, opened over the game: what is carried, a closer look at one item, the banked
-## stash and the volumes. It asks the inventory, the ledger and the audio to do the work and
+## The satchel, opened over the game: what is carried, the safe pocket, a closer look at one
+## item, the banked stash and the volumes. It asks the inventory, the ledger and the audio to do the work and
 ## only shows the result, so it never keeps a count of its own.
 ##
 ## It reads no keys. Whoever does calls toggle(). While closed it takes no mouse events, while
@@ -8,6 +8,7 @@ extends CanvasLayer
 
 const Hud := preload("res://cozy_lab/scripts/cozy_hud.gd")
 const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
+const Inventory := preload("res://cozy_lab/scripts/cozy_inventory.gd")
 
 signal opened
 signal closed
@@ -18,22 +19,33 @@ signal item_dropped(item_id: String, qty: int, rarity: String, value: int)
 ## A name for CozyAudio.play_ui_event(). Nothing is played from here.
 signal ui_sound(event_name: String)
 
-const CARD_SIZE := Vector2(760, 528)
+const CARD_SIZE := Vector2(760, 536)
 const BUSES: Array[String] = ["Master", "Ambience", "SFX", "Music", "UI"]
 const COLUMNS := 5
 const CELL_GAP := 6
 const CELL_WIDTH := 80.0
-const CELL_HEIGHT := 88.0
-const LOW_CELL_HEIGHT := 66.0       ## for a satchel of four rows
+const CELL_HEIGHT := 76.0
+const LOW_CELL_HEIGHT := 57.0       ## for a satchel of four rows
+const SAFE_CELL := Vector2(60, 28)
 const INSPECTOR_WIDTH := 286.0
 const LEATHER := Color("1a1030")
 const HINT := "Click an item to inspect it. Click it again to move it."
+const SAFE_HINT := "Take it out of the safe pocket to use or drop it."
 ## The Dev Audio Lab, in the order of CozyAudio.MUSIC_STYLES and CozyAudio.AsciiAudioMode.
 const MUSIC_LABELS: Array[String] = ["Sparse", "Melodic", "Dungeon Synth", "Tension/Silent"]
 const ASCII_LABELS: Array[String] = ["Auto [G]", "Organic", "Fracture", "Cyber-Occult"]
 const NO_LINE := "No line played yet"
+const ART_LABELS: Array[String] = ["Art [U]: A (Orig)", "Art [U]: B (Refined)"]
 ## How many corners the plate behind an emblem has.
 const EMBLEM_SIDES := {"crystal": 4, "relic": 6, "scroll": 5, "artifact": 8, "consumable": 24}
+## The painted pictures of version B, a PNG for each item id and some more.
+const ICON_DIR := "res://cozy_lab/assets/icons/"
+const SAFE_ICON_SIZE := 20.0
+
+## Called with nothing whenever a stack went into or out of the safe pocket.
+var on_safe_pocket_changed_fn := Callable()
+## Called with (use_v2: bool) when the art button is clicked.
+var on_art_version_fn := Callable()
 
 var card: PanelContainer
 var grid: GridContainer
@@ -41,6 +53,10 @@ var cells: Array[Cell] = []
 var selected := -1
 ## True once the selected item was clicked again: the next slot clicked is where it goes.
 var moving := false
+var safe_cells: Array[Cell] = []
+## Never set together with `selected`.
+var safe_selected := -1
+var art_v2 := true                  ## painted pictures in the slots, or version A's letters
 var reveal := 0.0
 
 var title_label: Label
@@ -49,6 +65,9 @@ var weight_label: Label
 var haul_label: Label
 var gold_label: Label
 var hint_label: Label
+var safe_strip: PanelContainer
+var safe_label: Label
+var safe_icon: Picture
 var name_label: Label
 var rarity_label: Label
 var category_label: Label
@@ -61,6 +80,7 @@ var stash_names: Label
 var close_button: Button
 var use_button: Button
 var drop_button: Button
+var safe_button: Button
 var value_button: Button
 var rarity_button: Button
 var sell_button: Button
@@ -70,6 +90,7 @@ var music_buttons: Array[Button] = []
 var ascii_buttons: Array[Button] = []
 var voice_button: Button
 var voice_label: Label
+var art_button: Button
 
 var _inventory: RefCounted
 var _ledger: RefCounted
@@ -77,11 +98,51 @@ var _audio: Node
 var _shade: ColorRect
 var _card_box: StyleBoxFlat
 var _accented: Array[Label] = []
+var _safe_row: HBoxContainer
 
 
-## One slot of the satchel.
+## A painted picture of version B, named by an item id, "spell_" with a spell id, or
+## "ui_safe_pocket". Hidden while it has none to show.
+class Picture extends TextureRect:
+	static var _read := {}              ## title -> Texture2D, null where there is no file
+
+
+	## `side` is how large it is within a container.
+	func _init(title := "", side := 0.0) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		custom_minimum_size = Vector2(side, side)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		show_title(title)
+
+
+	func show_title(title: String) -> void:
+		texture = read(title) if not title.is_empty() else null
+		visible = texture != null
+
+
+	func set_shown(shown: bool) -> void:
+		visible = shown and texture != null
+
+
+	## Read as a plain file, so it needs no import.
+	static func read(title: String) -> Texture2D:
+		if not _read.has(title):
+			var path := ProjectSettings.globalize_path(ICON_DIR + title + ".png")
+			var image: Image = Image.load_from_file(path) if FileAccess.file_exists(path) else null
+			if image != null:
+				# They are drawn at a third of their size and less.
+				image.generate_mipmaps()
+			_read[title] = ImageTexture.create_from_image(image) if image != null else null
+		return _read[title]
+
+
+## One slot of the satchel, or of the safe pocket.
 class Cell extends Button:
 	var emblem: Label
+	var picture: Picture                ## in the emblem's place in version B
 	var quantity: Label
 	var caption: Label
 	var color := Hud.BEVEL_LIGHT
@@ -92,6 +153,8 @@ class Cell extends Button:
 		focus_mode = Control.FOCUS_NONE
 		clip_contents = true
 		emblem = _add_label(20)
+		picture = Picture.new()
+		add_child(picture)
 		quantity = _add_label(11)
 		quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		caption = _add_label(10)
@@ -114,18 +177,39 @@ class Cell extends Button:
 		var name_top := cell_size.y - 29.0
 		emblem.position = Vector2(0, 4)
 		emblem.size = Vector2(cell_size.x, name_top - 4.0)
+		_fit_picture()
 		quantity.position = Vector2(4, 3)
 		quantity.size = Vector2(cell_size.x - 9.0, 15)
 		caption.position = Vector2(4, name_top)
 		caption.size = Vector2(cell_size.x - 8.0, 26)
 
 
-	func show_stack(slot: Dictionary) -> void:
+	## Too low for the name. The emblem is on the left, the quantity beside it.
+	func fit_low(cell_size: Vector2) -> void:
+		custom_minimum_size = cell_size
+		caption.visible = false
+		emblem.add_theme_font_size_override("font_size", 13)
+		emblem.position = Vector2(4, 2)
+		emblem.size = Vector2(cell_size.y - 4.0, cell_size.y - 4.0)
+		_fit_picture()
+		quantity.position = Vector2(cell_size.y, 2)
+		quantity.size = Vector2(cell_size.x - cell_size.y - 6.0, cell_size.y - 4.0)
+
+
+	func _fit_picture() -> void:
+		picture.position = emblem.position
+		picture.size = emblem.size
+
+
+	## An item without a picture keeps its letters in version B too.
+	func show_stack(slot: Dictionary, use_v2: bool) -> void:
 		sides = 0
 		color = Hud.BEVEL_LIGHT
 		emblem.text = ""
 		quantity.text = ""
 		caption.text = ""
+		picture.show_title("" if slot.is_empty() or not use_v2 else slot.item_id)
+		emblem.visible = not picture.visible
 		if not slot.is_empty():
 			var item := Economy.get_item(slot.item_id)
 			sides = EMBLEM_SIDES.get(item.category, 4)
@@ -159,12 +243,12 @@ class Cell extends Button:
 			box.border_color = Hud.IVORY if chosen else color if sides > 0 else Hud.BEVEL_LIGHT
 			box.set_border_width_all(3 if chosen else 2 if sides > 0 else 1)
 			add_theme_stylebox_override(state, box)
-		for label: Label in [emblem, quantity, caption]:
-			label.modulate.a = 0.45 if held else 1.0
+		for part: Control in [emblem, picture, quantity, caption]:
+			part.modulate.a = 0.45 if held else 1.0
 
 
 	func _draw() -> void:
-		if sides == 0:
+		if sides == 0 or picture.visible:
 			return
 		var center := emblem.position + emblem.size * 0.5
 		var radius := minf(emblem.size.y * 0.5, 23.0)
@@ -203,6 +287,7 @@ func setup(inventory: RefCounted, ledger: RefCounted, audio: Node = null) -> voi
 	_audio = audio
 	_inventory.changed.connect(_on_changed)
 	selected = -1
+	safe_selected = -1
 	moving = false
 	refresh()
 
@@ -236,13 +321,15 @@ func refresh() -> void:
 	if _inventory == null:
 		return
 	_fit_grid()
-	for k in cells.size():
-		cells[k].show_stack(_inventory.slots[k])
+	_show_stacks()
 	if selected >= cells.size():
 		selected = -1
+	if safe_selected >= safe_cells.size():
+		safe_selected = -1
 	moving = moving and not _selected_slot().is_empty()
 	_paint_cells()
 	_show_header()
+	safe_label.text = "SAFE POCKET (%d / %d) · Survives defeat · Thief-proof" % [_inventory.safe_pocket.size(), safe_cells.size()]
 	_show_item()
 	_show_stash()
 	_show_volumes()
@@ -264,6 +351,16 @@ func sync_audio_lab() -> void:
 		ascii_buttons[k].add_theme_color_override("font_color", Hud.CYAN if k == mode.effective_mode else Hud.IVORY)
 
 
+## Shows which art is on, the original (A) or the refined (B), and puts its pictures or its
+## letters into the slots. Calls nobody back.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	safe_icon.set_shown(use_v2)
+	_show_stacks()
+	art_button.text = ART_LABELS[int(use_v2)]
+	art_button.set_pressed_no_signal(use_v2)
+
+
 ## 0 is the surface, 1 the circuitry beneath. Safe to call every tick.
 func set_reveal(amount: float) -> void:
 	reveal = clampf(amount, 0.0, 1.0)
@@ -275,7 +372,16 @@ func set_reveal(amount: float) -> void:
 ## An empty slot can be selected too. Anything outside the satchel selects nothing.
 func select_slot(idx: int) -> void:
 	selected = idx if idx >= 0 and idx < cells.size() else -1
+	safe_selected = -1
 	moving = false
+	_paint_cells()
+	_show_item()
+
+
+## The same for the safe pocket.
+func select_safe_slot(idx: int) -> void:
+	select_slot(-1)
+	safe_selected = idx if idx >= 0 and idx < safe_cells.size() else -1
 	_paint_cells()
 	_show_item()
 
@@ -302,6 +408,35 @@ func trigger_drop_selected() -> Dictionary:
 	ui_sound.emit("inv_drop")
 	item_dropped.emit(taken.item_id, taken.qty, taken.rarity, taken.value)
 	return taken
+
+
+## Puts the selected stack into the safe pocket, or takes it out if that is where it is.
+## Returns {ok, reason, moved}, {} if nothing is selected. What does not fit stays behind.
+func trigger_safe_selected() -> Dictionary:
+	var slot := _shown_slot()
+	if slot.is_empty():
+		return {}
+	var item_id: String = slot.item_id
+	var inward := safe_selected < 0
+	var deal: Dictionary = _inventory.move_to_safe_pocket(selected) if inward else _inventory.move_from_safe_pocket(safe_selected)
+	if deal.ok:
+		# The selection stays with the item.
+		var holds := func(stack: Dictionary) -> bool: return stack.get("item_id", "") == item_id
+		if inward:
+			select_safe_slot(_inventory.safe_pocket.rfind_custom(holds))
+		else:
+			select_slot(_inventory.slots.find_custom(holds))
+	else:
+		moving = false
+		_paint_cells()
+		if inward:
+			hint_label.text = "The safe pocket is full."
+		else:
+			hint_label.text = "That is too heavy to carry." if deal.reason == Inventory.TOO_HEAVY else "The satchel has no free slot."
+		ui_sound.emit("inv_full")
+	if deal.moved > 0 and on_safe_pocket_changed_fn.is_valid():
+		on_safe_pocket_changed_fn.call()
+	return deal
 
 
 ## Returns {sold, earned, total_gold}.
@@ -332,6 +467,15 @@ func _click_slot(idx: int, shift: bool) -> void:
 	select_slot(idx)
 	moving = again
 	_paint_cells()
+	ui_sound.emit("click")
+
+
+## Shift, or a second click on the selected item first, puts it into the safe pocket.
+func _click_safe_slot(idx: int, shift: bool) -> void:
+	if not _selected_slot().is_empty() and (moving or shift):
+		trigger_safe_selected()
+		return
+	select_safe_slot(idx)
 	ui_sound.emit("click")
 
 
@@ -370,6 +514,13 @@ func _pick_ascii(index: int) -> void:
 	sync_audio_lab()
 
 
+func _pick_art() -> void:
+	set_art_version(not art_v2)
+	ui_sound.emit("click")
+	if on_art_version_fn.is_valid():
+		on_art_version_fn.call(art_v2)
+
+
 func _test_voice() -> void:
 	voice_label.text = _audio.cycle_voice_test().get("label", NO_LINE)
 
@@ -387,8 +538,31 @@ func _selected_slot() -> Dictionary:
 	return _inventory.slots[selected]
 
 
-## As many cells as the satchel has slots.
+## {} past the last stack: the safe pocket itself has no gaps.
+func _safe_slot(idx: int) -> Dictionary:
+	if _inventory == null or idx < 0 or idx >= _inventory.safe_pocket.size():
+		return {}
+	return _inventory.safe_pocket[idx]
+
+
+## Whichever of the two the inspector is on.
+func _shown_slot() -> Dictionary:
+	return _safe_slot(safe_selected) if safe_selected >= 0 else _selected_slot()
+
+
+## As many cells as the satchel and the safe pocket have slots.
 func _fit_grid() -> void:
+	while safe_cells.size() > _inventory.safe_pocket_capacity():
+		var spare: Cell = safe_cells.pop_back()
+		_safe_row.remove_child(spare)
+		spare.queue_free()
+	while safe_cells.size() < _inventory.safe_pocket_capacity():
+		var cell := Cell.new()
+		var idx := safe_cells.size()
+		cell.fit_low(SAFE_CELL)
+		cell.pressed.connect(func() -> void: _click_safe_slot(idx, Input.is_key_pressed(KEY_SHIFT)))
+		_safe_row.add_child(cell)
+		safe_cells.append(cell)
 	if cells.size() == _inventory.max_slots:
 		return
 	while cells.size() > _inventory.max_slots:
@@ -406,10 +580,19 @@ func _fit_grid() -> void:
 		cell.fit(Vector2(CELL_WIDTH, CELL_HEIGHT if rows <= 3 else LOW_CELL_HEIGHT))
 
 
+func _show_stacks() -> void:
+	for k in cells.size():
+		cells[k].show_stack(_inventory.slots[k], art_v2)
+	for k in safe_cells.size():
+		safe_cells[k].show_stack(_safe_slot(k), art_v2)
+
+
 func _paint_cells() -> void:
 	for k in cells.size():
 		cells[k].paint(k == selected, k == selected and moving)
-	hint_label.text = HINT
+	for k in safe_cells.size():
+		safe_cells[k].paint(k == safe_selected, false)
+	hint_label.text = HINT if _safe_slot(safe_selected).is_empty() else SAFE_HINT
 	if moving:
 		hint_label.text = "Moving %s. Click the slot it should go to." % Economy.get_item(_selected_slot().item_id).name
 
@@ -427,19 +610,22 @@ func _show_item() -> void:
 	for pill in uses_box.get_children():
 		uses_box.remove_child(pill)
 		pill.queue_free()
-	var slot := _selected_slot()
+	var slot := _shown_slot()
+	var safe := safe_selected >= 0
 	use_button.disabled = true
-	drop_button.disabled = slot.is_empty()
+	drop_button.disabled = slot.is_empty() or safe
+	safe_button.disabled = slot.is_empty()
+	safe_button.text = "Remove from Safe" if safe else "Move to Safe"
 	rarity_label.visible = not slot.is_empty()
 	if slot.is_empty():
-		name_label.text = "Nothing selected" if selected < 0 else "Empty slot"
+		name_label.text = "Nothing selected" if selected < 0 and not safe else "Empty slot"
 		name_label.add_theme_color_override("font_color", Hud.MUTED)
 		for label: Label in [category_label, stack_label, value_label, description_label]:
 			label.text = ""
 		return
 	var item := Economy.get_item(slot.item_id)
 	var rarity: Dictionary = Economy.RARITIES[item.rarity]
-	use_button.disabled = not item.usable
+	use_button.disabled = safe or not item.usable
 	name_label.text = item.name
 	name_label.add_theme_color_override("font_color", (rarity.color as Color).lerp(Hud.IVORY, 0.35))
 	rarity_label.text = rarity.label
@@ -547,8 +733,32 @@ func _make_slots(body: Control) -> void:
 	grid.add_theme_constant_override("h_separation", CELL_GAP)
 	grid.add_theme_constant_override("v_separation", CELL_GAP)
 	left.add_child(grid)
+	_make_safe_strip(left)
 	hint_label = Hud._make_label(HINT, 11, Hud.MUTED)
 	left.add_child(hint_label)
+
+
+func _make_safe_strip(left: Control) -> void:
+	var box := Hud._make_box()
+	box.bg_color = Hud.CYAN.darkened(0.82)
+	box.border_color = Hud.GOLD
+	box.set_border_width_all(1)
+	box.content_margin_left = 8.0
+	box.content_margin_right = 4.0
+	box.content_margin_top = 3.0
+	box.content_margin_bottom = 3.0
+	safe_strip = PanelContainer.new()
+	safe_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_strip.add_theme_stylebox_override("panel", box)
+	left.add_child(safe_strip)
+	_safe_row = Hud._make_stack(HBoxContainer.new(), 4)
+	safe_strip.add_child(_safe_row)
+	safe_icon = Picture.new("ui_safe_pocket", SAFE_ICON_SIZE)
+	_safe_row.add_child(safe_icon)
+	safe_label = Hud._make_label("", 10, Hud.CYAN)
+	safe_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_accented.append(safe_label)
+	_safe_row.add_child(safe_label)
 
 
 func _make_inspector(body: Control) -> void:
@@ -580,19 +790,19 @@ func _make_inspector(body: Control) -> void:
 	uses_box.add_theme_constant_override("h_separation", 4)
 	uses_box.add_theme_constant_override("v_separation", 4)
 	right.add_child(uses_box)
-	var buttons := GridContainer.new()
-	buttons.columns = 2
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buttons.add_theme_constant_override("h_separation", CELL_GAP)
-	buttons.add_theme_constant_override("v_separation", CELL_GAP)
-	right.add_child(buttons)
 	use_button = _make_button("Use", trigger_use_selected)
 	drop_button = _make_button("Drop 1", trigger_drop_selected)
+	safe_button = _make_button("Move to Safe", trigger_safe_selected)
 	value_button = _make_button("Sort Value", _sort.bind(true))
 	rarity_button = _make_button("Sort Rarity", _sort.bind(false))
-	for button: Button in [use_button, drop_button, value_button, rarity_button]:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		buttons.add_child(button)
+	# As wide with either of its names.
+	safe_button.custom_minimum_size.x = 132.0
+	for buttons: Array in [[use_button, drop_button, safe_button], [value_button, rarity_button]]:
+		var row := Hud._make_stack(HBoxContainer.new(), CELL_GAP)
+		right.add_child(row)
+		for button: Button in buttons:
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(button)
 
 
 func _make_stash(stack: Control) -> void:
@@ -648,6 +858,9 @@ func _make_lab(stack: Control) -> void:
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_accented.append(heading)
 	top.add_child(heading)
+	art_button = _make_toggle("", _pick_art)
+	set_art_version(art_v2)
+	top.add_child(art_button)
 	top.add_child(Hud._make_label("Music [N]", 11, Hud.MUTED))
 	for k in MUSIC_LABELS.size():
 		music_buttons.append(_make_toggle(MUSIC_LABELS[k], _pick_music.bind(k)))

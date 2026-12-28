@@ -44,6 +44,18 @@ const TREASURES := {
 	"astral_ward_grimoire": ["epic", "scroll", 310],
 	"sector_zero_astrolabe": ["legendary", "artifact", 620],
 }
+## name, category, rarity, value, weight, stack, effect
+const CRAFTED := {
+	"greater_salve": ["Greater Herbal Salve", "consumable", "uncommon", 68, 0.3, 5, {"heal": 65.0}],
+	"trail_elixir": ["Trail Runner Elixir", "consumable", "uncommon", 62, 0.25, 5, {"stamina": 100.0, "stamina_buff_sec": 20.0}],
+	"aether_draught": ["Aether Mana Draught", "consumable", "rare", 115, 0.3, 4, {"mana": 65.0}],
+	"deep_restorative": ["Deep Gloomroot Tonic", "consumable", "rare", 140, 0.35, 4, {"heal": 45.0, "mana": 45.0}],
+	"ward_charm": ["Sanctuary Ward Charm", "consumable", "epic", 185, 0.25, 3, {"aegis_sec": 6.0}],
+	"scroll_time_ward": ["Scroll of Time-Stop Ward", "scroll", "epic", 260, 0.15, 2, {"scroll": "time_ward"}],
+	"scroll_astral_recall": ["Scroll of Astral Recall", "scroll", "rare", 210, 0.15, 2, {"scroll": "astral_recall"}],
+	"scroll_chain_surge": ["Scroll of Chain Surge", "scroll", "epic", 280, 0.15, 2, {"scroll": "chain_surge"}],
+}
+const STARTERS := ["arcane_bolt", "aether_surge", "arcane_aegis"]
 
 
 class Watch extends Logger:
@@ -81,6 +93,7 @@ func _run() -> void:
 	_check_items()
 	_check_forage()
 	_check_treasures()
+	_check_crafted()
 	_check_stealing()
 	_check_satchels()
 	_check_adding()
@@ -89,9 +102,16 @@ func _run() -> void:
 	_check_using()
 	_check_sorting()
 	_check_resizing()
+	_check_safe_pocket()
+	_check_safe_pocket_random()
+	_check_defeat()
+	_check_theft()
+	_check_upgrading()
 	_check_chests()
 	_check_ledger()
+	_check_stash_helpers()
 	_check_file()
+	_check_profile_v2()
 
 	title("engine")
 	check(_stamp(profile) == before, "the player's own profile was left alone")
@@ -149,7 +169,7 @@ func _check_items() -> void:
 			and item.uses.get_typed_builtin() == TYPE_STRING and not item.uses.is_empty() and "Merchant Sale" in item.uses
 			and item.icon_glyph.length() == 1 and item.usable is bool and item.effect is Dictionary
 			and item.usable == not item.effect.is_empty()
-			and (item.usable == (item.category == "consumable") or item.category == "forage"), "%s is complete" % id)
+			and (item.usable == (item.category == "consumable" or item.effect.has("scroll")) or item.category == "forage"), "%s is complete" % id)
 	for id: String in FINDS:
 		var item := Economy.get_item(id)
 		check(not item.is_empty() and item.rarity == FINDS[id][0] and item.value == FINDS[id][1], "%s is %s at %d g" % [id, FINDS[id][0], FINDS[id][1]])
@@ -190,6 +210,20 @@ func _check_treasures() -> void:
 			"%s is a %s %s at %d g" % [id, TREASURES[id][0], TREASURES[id][1], TREASURES[id][2]])
 
 
+func _check_crafted() -> void:
+	title("brews and forbidden scrolls")
+	for id: String in CRAFTED:
+		var item := Economy.get_item(id)
+		var want: Array = CRAFTED[id]
+		check(not item.is_empty() and [item.name, item.category, item.rarity, item.value, item.weight, item.max_stack, item.effect] == want and item.usable,
+			"%s is %s at %d g, stacks to %d" % [want[0], want[2], want[3], want[5]])
+		var bag := _bag(1)
+		bag.add_item(id, 2)
+		check(bag.use_at(0) == want[6] and bag.slots[0].qty == 1 and bag.use_at(0) == want[6] and bag.used_slots() == 0, "each works once")
+	var others := Economy.ITEMS.values().filter(func(item: Dictionary) -> bool: return item.category == "scroll" and not CRAFTED.has(item.id))
+	check(others.size() == 6 and others.all(func(item: Dictionary) -> bool: return not item.usable), "the six older scrolls are still only for study")
+
+
 func _check_stealing() -> void:
 	title("stealing")
 	var wanted := {"crystal": true, "relic": true, "scroll": true, "artifact": true, "forage": true, "consumable": false}
@@ -209,6 +243,16 @@ func _check_satchels() -> void:
 			and bag.satchel_tier == tier, "%s: %d slots, %.0f weight" % [Economy.SATCHELS[tier].name, bag.max_slots, bag.max_weight])
 	check(Inventory.new().max_slots == 10 and Inventory.new().max_weight == 16.0, "starts with Weathered Leather")
 	check(Inventory.new(-4).satchel_tier == 0 and Inventory.new(99).satchel_tier == 3, "tiers are held to the four")
+	var extra := [[1, 0, {}], [1, 0, {}], [2, 280, {"verdant_fragment": 2, "silverleaf_herb": 2}],
+		[2, 680, {"aetherite_fragment": 2, "voidglass_fragment": 1, "starbloom_lily": 1}]]
+	for tier in extra.size():
+		var satchel := Economy.SATCHELS[tier]
+		check([satchel.safe_slots, satchel.upgrade_cost, satchel.upgrade_materials] == extra[tier]
+			and satchel.upgrade_materials.keys().all(func(id: String) -> bool: return not Economy.get_item(id).is_empty()),
+			"tier %d: %d safe, %d g and materials that exist" % [tier, extra[tier][0], extra[tier][1]])
+	check(Economy.DESIGN_NAMES.values().all(func(id: String) -> bool: return Economy.ITEMS.has(id))
+		and not Economy.DESIGN_NAMES.keys().any(func(id: String) -> bool: return Economy.ITEMS.has(id)), "each design name stands for a real item")
+	check(Economy.get_item("verdant_fragment").id == "frag_verdant_shard" and Economy.sell_price("voidglass_fragment", 2) == 380, "and is looked up and priced as it")
 
 
 func _check_adding() -> void:
@@ -371,6 +415,162 @@ func _check_resizing() -> void:
 	check(not bag.set_satchel_tier(0) and bag.used_slots() == 9, "nor do nine kinds go into eight slots")
 
 
+func _check_safe_pocket() -> void:
+	title("safe pocket")
+	for tier in 4:
+		check(Inventory.new(tier).safe_pocket_capacity() == [1, 1, 2, 2][tier] and Inventory.new(tier).safe_pocket.is_empty(), "satchel %d has room for %d" % [tier, [1, 1, 2, 2][tier]])
+	var bag := _bag(1)
+	bag.add_item("frag_voidglass", 6)
+	bag.add_item("ash_scroll", 2)
+	heard.clear()
+	check(bag.move_to_safe_pocket(0) == {"ok": true, "reason": "", "moved": 6} and bag.safe_pocket == [{"item_id": "frag_voidglass", "qty": 6}] and bag.slots[0].is_empty(), "a whole stack goes in")
+	check(heard == [["changed"]], "announced once")
+	check(is_equal_approx(bag.total_weight(), 0.8) and bag.used_slots() == 1 and bag.total_item_count() == 2, "and no longer weighs on the satchel")
+	heard.clear()
+	check(bag.move_to_safe_pocket(1) == {"ok": false, "reason": Inventory.NO_SLOTS, "moved": 0} and bag.slots[1].qty == 2 and bag.safe_pocket.size() == 1, "a second kind has no place")
+	var none := {"ok": false, "reason": Inventory.EMPTY_SLOT, "moved": 0}
+	check(bag.move_to_safe_pocket(0) == none and bag.move_to_safe_pocket(-1) == none and bag.move_to_safe_pocket(10) == none, "nor is there anything in an empty or missing slot")
+	check(bag.move_from_safe_pocket(1) == none and bag.move_from_safe_pocket(-1) == none and heard.is_empty(), "or past the end of the pocket, all without a sound")
+	check(bag.move_from_safe_pocket(0) == {"ok": true, "reason": "", "moved": 6} and bag.safe_pocket.is_empty() and bag.slots[0] == {"item_id": "frag_voidglass", "qty": 6} and heard == [["changed"]], "it comes back out whole")
+
+	bag = _bag(1)
+	bag.add_item("ash_scroll", 4)
+	bag.move_to_safe_pocket(0)
+	bag.add_item("ash_scroll", 5)
+	check(bag.move_to_safe_pocket(0) == {"ok": true, "reason": Inventory.NO_SLOTS, "moved": 2} and bag.safe_pocket[0].qty == 6 and bag.slots[0].qty == 3, "a stack there tops up to 6, 3 stay behind")
+	check(not bag.move_to_safe_pocket(0).ok and bag.slots[0].qty == 3, "and then it is full")
+
+	# Voidglass at 1.4 each: 7.0 left in the satchel takes 5 of 6.
+	bag = _bag(1)
+	bag.add_item("frag_voidglass", 6)
+	bag.move_to_safe_pocket(0)
+	bag.add_item("frag_miststone", 15)
+	check(bag.move_from_safe_pocket(0) == {"ok": true, "reason": Inventory.TOO_HEAVY, "moved": 5} and bag.safe_pocket[0].qty == 1 and bag.total_weight() == 16.0, "what is too heavy to take out stays in")
+	check(bag.move_from_safe_pocket(0) == {"ok": false, "reason": Inventory.TOO_HEAVY, "moved": 0} and bag.safe_pocket[0].qty == 1, "none of it, when the satchel is full")
+	bag = _bag(0)
+	bag.add_item("scroll_chain_surge")
+	bag.move_to_safe_pocket(0)
+	for id: String in ["ash_scroll", "river_charm", "mana_phial", "frag_miststone", "lapis_scroll", "moss_tonic", "frag_verdant_shard", "frag_aetherite"]:
+		bag.add_item(id)
+	check(bag.move_from_safe_pocket(0) == {"ok": false, "reason": Inventory.NO_SLOTS, "moved": 0} and bag.safe_pocket.size() == 1, "nor into eight full slots")
+
+	bag = _bag(2)
+	for id: String in ["ash_scroll", "river_charm", "mana_phial"]:
+		bag.add_item(id)
+	check(bag.move_to_safe_pocket(0).ok and bag.move_to_safe_pocket(1).ok and not bag.move_to_safe_pocket(2).ok and bag.safe_pocket.size() == 2, "a better satchel keeps two")
+	heard.clear()
+	check(not bag.set_satchel_tier(1) and bag.satchel_tier == 2 and bag.safe_pocket.size() == 2 and heard.is_empty(), "and cannot be swapped for one that keeps fewer")
+	var before := bag.safe_pocket.duplicate(true)
+	bag.sort_by_value()
+	bag.clear()
+	check(bag.safe_pocket == before, "sorting and clearing leave the pocket alone")
+
+	var other := _bag(2)
+	check(other.load_safe_pocket(before) and other.safe_pocket == before and heard == [["changed"]], "another satchel can be given the same pocket")
+	other.safe_pocket[0].qty = 5
+	check(before[0].qty == 1, "as a copy")
+	other = _bag(1)
+	var bad: Array[Array] = [[{"item_id": "nothing", "qty": 1}], [{"item_id": "ash_scroll", "qty": 7}], [{"item_id": "ash_scroll", "qty": 0}], [{}], before]
+	check(bad.all(func(stacks: Array) -> bool: return not other.load_safe_pocket(Array(stacks, TYPE_DICTIONARY, "", null))) and other.safe_pocket.is_empty() and heard.is_empty(), "but not one it could never hold")
+
+
+## Whatever is moved about, the satchel and the pocket together hold exactly what went in.
+func _check_safe_pocket_random() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1440
+	var wrong := 0
+	var moves := 0
+	var bag: Inventory
+	var held := {}
+	for k in 4000:
+		if k % 80 == 0:
+			bag = Inventory.new(rng.randi_range(0, 3))
+			held = {}
+		match rng.randi_range(0, 5):
+			0, 1:
+				var id: String = Economy.ITEMS.keys()[rng.randi_range(0, Economy.ITEMS.size() - 1)]
+				held[id] = held.get(id, 0) + bag.add_item(id, rng.randi_range(1, 9)).added
+			2, 3:
+				moves += bag.move_to_safe_pocket(rng.randi_range(-1, bag.max_slots)).moved
+			4:
+				moves += bag.move_from_safe_pocket(rng.randi_range(-1, 2)).moved
+			5:
+				var taken := bag.take_stealable_from_main_satchel(rng)
+				if not taken.is_empty():
+					held[taken.id] -= taken.qty
+		var found := {}
+		for stack: Dictionary in bag.slots + bag.safe_pocket:
+			if not stack.is_empty():
+				found[stack.item_id] = found.get(stack.item_id, 0) + stack.qty
+				wrong += int(stack.qty < 1 or stack.qty > Economy.ITEMS[stack.item_id].max_stack)
+		for id: String in held:
+			wrong += int(held[id] != found.get(id, 0))
+		for id: String in found:
+			wrong += int(not held.has(id))
+		wrong += int(bag.safe_pocket.size() > bag.safe_pocket_capacity() or bag.total_weight() > bag.max_weight + 0.001)
+	check(wrong == 0 and moves > 500, "4000 random moves lose and copy nothing, %d items moved" % moves)
+
+
+func _check_defeat() -> void:
+	title("defeat")
+	var bag := _bag(2)
+	bag.add_item("floppy_cipher")
+	bag.add_item("ash_scroll", 3)
+	bag.add_item("mana_phial", 2)
+	bag.move_to_safe_pocket(0)
+	heard.clear()
+	var fall := bag.forfeit_main_satchel_on_defeat()
+	check(fall == {"lost_items": [{"item_id": "ash_scroll", "qty": 3}, {"item_id": "mana_phial", "qty": 2}], "kept_safe_pocket": [{"item_id": "floppy_cipher", "qty": 1}]},
+		"says what was lost and what was kept")
+	check(bag.used_slots() == 0 and bag.slots.size() == 12 and bag.safe_pocket == [{"item_id": "floppy_cipher", "qty": 1}] and bag.satchel_tier == 2, "the satchel is empty, the pocket is not")
+	check(heard == [["changed"]], "announced once")
+	fall.kept_safe_pocket[0].qty = 99
+	check(bag.safe_pocket[0].qty == 1, "the report is a copy")
+	check(bag.forfeit_main_satchel_on_defeat().lost_items.is_empty() and bag.safe_pocket.size() == 1, "a second fall takes nothing more")
+
+
+func _check_theft() -> void:
+	title("theft")
+	var bag := _bag(1)
+	bag.add_item("floppy_cipher")
+	bag.move_to_safe_pocket(0)
+	bag.add_item("mana_phial", 2)
+	heard.clear()
+	check(bag.take_stealable_from_main_satchel().is_empty() and bag.take_stealable_from_main_satchel(RandomNumberGenerator.new()).is_empty() and heard.is_empty(), "bottles and the safe pocket are never touched")
+	bag.add_item("ash_scroll", 3)
+	bag.add_item("frag_voidglass", 2)
+	heard.clear()
+	check(bag.take_stealable_from_main_satchel() == {"id": "frag_voidglass", "name": "Voidglass Fragment", "rarity": "epic", "qty": 1} and bag.slots[2].qty == 1, "exactly one of the dearest goes")
+	check(heard == [["removed", "frag_voidglass", 1], ["changed"]], "and is announced")
+	var rng := RandomNumberGenerator.new()
+	var seen := {}
+	var wrong := 0
+	for k in 200:
+		rng.seed = k
+		var load := bag.snapshot()
+		var taken := bag.take_stealable_from_main_satchel(rng)
+		seen[taken.id] = seen.get(taken.id, 0) + 1
+		wrong += int(taken.qty != 1 or bag.total_item_count() != 5 or bag.safe_pocket.size() != 1)
+		bag.slots = load
+	check(wrong == 0 and seen.size() == 2 and seen.values().min() > 60, "with an rng either stack may be hit: %s" % [seen])
+	while not bag.take_stealable_from_main_satchel(rng).is_empty():
+		pass
+	check(_ids(bag) == ["mana_phial"] and bag.safe_pocket == [{"item_id": "floppy_cipher", "qty": 1}], "robbed blind, the phials and the pocket are left")
+
+
+func _check_upgrading() -> void:
+	title("upgrading")
+	var bag := _bag(1)
+	bag.add_item("frag_miststone", 12)
+	bag.add_item("moonbone_idol")
+	bag.move_to_safe_pocket(1)
+	heard.clear()
+	check(not bag.upgrade_satchel_tier(1) and not bag.upgrade_satchel_tier(0) and not bag.upgrade_satchel_tier(4) and not bag.upgrade_satchel_tier(-1) and bag.satchel_tier == 1 and heard.is_empty(), "only a better satchel is an upgrade")
+	check(bag.upgrade_satchel_tier(2) and bag.max_slots == 12 and bag.max_weight == 21.0 and bag.safe_pocket_capacity() == 2 and heard == [["changed"]], "the next one has more of everything")
+	check(bag.total_item_count() == 12 and bag.safe_pocket == [{"item_id": "moonbone_idol", "qty": 1}], "and keeps the load and the pocket")
+	check(bag.upgrade_satchel_tier(3) and bag.max_slots == 16, "up to the best")
+
+
 func _check_chests() -> void:
 	title("chests")
 	check(Economy.CHESTS.keys() == CHEST_ORDER, "one table for each region")
@@ -429,6 +629,39 @@ func _check_ledger() -> void:
 	check(ledger.satchel_tier == 3 and Inventory.new(ledger.satchel_tier).max_slots == 16, "its tier picks the next satchel")
 
 
+func _check_stash_helpers() -> void:
+	title("paying from the stash")
+	var ledger := Economy.ExpeditionLedger.new(false)
+	check(ledger.unlocked_spells == STARTERS and ledger.staff_focus_tier == 0 and ledger.oracle_reputation.is_empty() and ledger.safe_pocket.is_empty(), "a new wizard knows three spells and no Oracle")
+	ledger.unlocked_spells.append("phase_blink")
+	check(Economy.ExpeditionLedger.new(false).unlocked_spells == STARTERS, "each ledger has its own")
+	ledger.gold = 100
+	check(ledger.spend_gold(60) and ledger.gold == 40 and not ledger.spend_gold(41) and ledger.gold == 40, "gold is spent only if there is enough")
+	check(not ledger.spend_gold(-5) and ledger.spend_gold(0) and ledger.gold == 40 and ledger.spend_gold(40) and ledger.gold == 0, "never less than none, and down to the last coin")
+	ledger.add_to_stash("silverleaf_herb", 3)
+	ledger.add_to_stash("verdant_fragment", 2)
+	ledger.add_to_stash("nothing", 2)
+	ledger.add_to_stash("ash_scroll", 0)
+	ledger.add_to_stash("ash_scroll", -4)
+	check(ledger.stash == {"silverleaf_herb": 3, "frag_verdant_shard": 2}, "what goes in is real, and under its catalog id")
+	check(ledger.count_in_stash("frag_verdant_shard") == 2 and ledger.count_in_stash("verdant_fragment") == 2 and ledger.count_in_stash("nothing") == 0, "counted under either name")
+	check(ledger.has_stash_items(Economy.SATCHELS[2].upgrade_materials) and not ledger.has_stash_items(Economy.SATCHELS[3].upgrade_materials) and ledger.has_stash_items({}), "it knows which satchel it could pay for")
+	check(not ledger.consume_stash_items({"silverleaf_herb": 1, "starbloom_lily": 1}) and ledger.stash == {"silverleaf_herb": 3, "frag_verdant_shard": 2}, "with one thing missing nothing is taken")
+	check(not ledger.consume_stash_items({"verdant_fragment": 1, "frag_verdant_shard": 2}) and not ledger.consume_stash_items({"silverleaf_herb": -1}) and ledger.count_in_stash("silverleaf_herb") == 3, "nor by asking under two names, or for less than none")
+	check(ledger.consume_stash_items(Economy.SATCHELS[2].upgrade_materials) and ledger.stash == {"silverleaf_herb": 1}, "otherwise all of it is")
+	check(not ledger.remove_from_stash("silverleaf_herb", 2) and not ledger.remove_from_stash("silverleaf_herb", 0) and not ledger.remove_from_stash("nothing", 1) and ledger.count_in_stash("silverleaf_herb") == 1, "taking too many, or none, takes none")
+	check(ledger.remove_from_stash("silverleaf_herb", 1) and ledger.stash.is_empty(), "the last one leaves nothing behind")
+
+	var bag := _bag(1)
+	bag.add_item("void_prism")
+	bag.add_item("ash_scroll", 2)
+	bag.move_to_safe_pocket(0)
+	check(ledger.bank_expedition(bag).items_secured == 2 and ledger.stash == {"ash_scroll": 2} and bag.safe_pocket.size() == 1, "banking leaves the safe pocket with the wizard")
+	check(ledger.safe_pocket == [{"item_id": "void_prism", "qty": 1}], "and the ledger remembers it")
+	bag.safe_pocket[0].qty = 9
+	check(ledger.safe_pocket[0].qty == 1, "as a copy")
+
+
 func _check_file() -> void:
 	title("profile")
 	var local := OS.get_environment("LOCALAPPDATA").replace("\\", "/")
@@ -463,6 +696,55 @@ func _check_file() -> void:
 	for file in DirAccess.get_files_at(path.get_base_dir()):
 		DirAccess.remove_absolute(path.get_base_dir().path_join(file))
 	DirAccess.remove_absolute(path.get_base_dir())
+	DirAccess.remove_absolute(folder)
+	check(not DirAccess.dir_exists_absolute(folder), "the temp folder is gone")
+
+
+func _check_profile_v2() -> void:
+	title("profile, version 2")
+	var folder := OS.get_temp_dir().path_join("floppy_economy_test_v2_%d" % OS.get_process_id())
+	var path := folder.path_join("profile.json")
+	DirAccess.make_dir_recursive_absolute(folder)
+	_write(path, '{"version": 1, "gold": 140, "expeditions_completed": 3, "satchel_tier": 1, "stash": {"ash_scroll": 2}}')
+	var ledger := Economy.ExpeditionLedger.new(true, path)
+	check(ledger.gold == 140 and ledger.expeditions_completed == 3 and ledger.satchel_tier == 1 and ledger.stash == {"ash_scroll": 2}, "a version 1 file still reads")
+	check(ledger.unlocked_spells == STARTERS and ledger.staff_focus_tier == 0 and ledger.safe_pocket.is_empty() and ledger.oracle_reputation.is_empty(), "with the new parts as for a new wizard")
+
+	ledger.set_satchel_tier(2)
+	ledger.unlocked_spells.append("aether_snare")
+	ledger.staff_focus_tier = 2
+	ledger.oracle_reputation = {"standing": 120, "wanted": true}
+	var bag := _bag(2)
+	bag.add_item("frag_voidglass", 3)
+	bag.add_item("scroll_time_ward", 2)
+	bag.move_to_safe_pocket(0)
+	bag.move_to_safe_pocket(1)
+	ledger.set_safe_pocket(bag.safe_pocket)
+	var again := Economy.ExpeditionLedger.new(true, path)
+	check(again.safe_pocket == bag.safe_pocket and again.safe_pocket[0].qty is int and _bag(2).load_safe_pocket(again.safe_pocket), "the safe pocket reads back and goes in a satchel")
+	check(again.unlocked_spells == STARTERS + ["aether_snare"] and again.unlocked_spells.get_typed_builtin() == TYPE_STRING and again.staff_focus_tier == 2, "so do the spells and the staff focus")
+	check(int(again.oracle_reputation.standing) == 120 and again.oracle_reputation.wanted == true, "and the standing")
+	check(again.gold == 140 and again.stash == {"ash_scroll": 2} and again.satchel_tier == 2, "and all that was there before")
+	check(JSON.parse_string(FileAccess.get_file_as_string(path)).version == 2, "as version 2")
+
+	again.add_to_stash("frag_aetherite", 2)
+	again.spend_gold(40)
+	again.consume_stash_items({"ash_scroll": 2})
+	again.remove_from_stash("aetherite_fragment", 1)
+	ledger = Economy.ExpeditionLedger.new(true, path)
+	check(ledger.gold == 100 and ledger.stash == {"frag_aetherite": 1}, "every payment is saved at once")
+	DirAccess.remove_absolute(path)
+	ledger.set_safe_pocket(bag.safe_pocket)
+	check(not FileAccess.file_exists(path), "a pocket that did not change is not saved again")
+
+	_write(path, '{"satchel_tier": 1, "safe_pocket": [{"item_id": "nothing", "qty": 1}, 7, {"qty": 2}, {"item_id": "ash_scroll", "qty": 8}, {"item_id": "void_prism", "qty": 1}, {"item_id": "river_charm", "qty": -2}], '
+		+ '"unlocked_spells": ["phase_blink", 4, "", "phase_blink", "arcane_bolt"], "staff_focus_tier": 40, "oracle_reputation": [1]}')
+	ledger = Economy.ExpeditionLedger.new(true, path)
+	check(ledger.safe_pocket == [{"item_id": "ash_scroll", "qty": 6}] and ledger.stash == {"ash_scroll": 2, "void_prism": 1}, "what the pocket cannot hold goes to the stash")
+	check(ledger.unlocked_spells == STARTERS + ["phase_blink"] and ledger.staff_focus_tier == 3 and ledger.oracle_reputation.is_empty(), "other nonsense is ignored")
+
+	for file in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(file))
 	DirAccess.remove_absolute(folder)
 	check(not DirAccess.dir_exists_absolute(folder), "the temp folder is gone")
 

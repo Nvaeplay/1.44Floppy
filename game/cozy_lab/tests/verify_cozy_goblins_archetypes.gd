@@ -9,6 +9,7 @@ const Inventory := preload("res://cozy_lab/scripts/cozy_inventory.gd")
 const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
 const Layout := preload("res://cozy_lab/scripts/cozy_layout.gd")
 const Regions := preload("res://cozy_lab/scripts/cozy_regions.gd")
+const Burrows := preload("res://cozy_lab/scripts/cozy_burrows.gd")
 
 const Creature := CozyCreatures.Creature
 const Guard := CozyCreatures.Guard
@@ -77,6 +78,13 @@ func _run() -> void:
 	_check_raider_defeat()
 	_check_hostile_nearby()
 	_check_unwired()
+	_check_telegraph()
+	_check_burrows()
+	_check_stash()
+	_check_snare()
+	_check_nova()
+	_check_melee()
+	_check_art_swap()
 	_check_real_world()
 	await process_frame
 	check(watch.lines.is_empty(), "no engine errors or warnings %s" % [watch.lines])
@@ -417,12 +425,12 @@ func _check_pickpocket() -> void:
 			var to_pack := Vector2(pack.x, pack.z) - thief.at()
 			check(absf(angle_difference(thief.yaw, atan2(to_pack.x, to_pack.y))) < 0.1, "it faces the pack")
 			check(thief.model.rotation.x > 0.1, "leaning in")
-	check(absf(reach_time - 0.75) < 1.5 * DT, "for 0.75 s (%.3f)" % reach_time)
+	check(absf(reach_time - 1.0) < 1.5 * DT, "for 1.0 s (%.3f)" % reach_time)
 	check(steal_calls == 1 and satchel.is_empty(), "then the item is out of the satchel, asked for once")
 	check(is_same(thief.stolen_item, loot) and loot == RING, "and it is that very item, untouched")
 	check(thief.state == Thief.FLEE_WITH_LOOT and thief.sack.is_visible_in_tree(), "it runs with a sack on its back")
 	check(_glows(thief.sack), "which glows")
-	check(_heard("pickpocket") == 1 and _alerted("pickpocket") == 1 and alerts[0].msg.contains("Moon Ring"), "heard and told, by name")
+	check(_heard("pickpocket") == 1 and _alerted("pickpocket") == 1 and alerts.back().msg.contains("Moon Ring"), "heard and told, by name")
 	check(folk.get_active_thief_count() == 1 and folk.get_stats().carrying == 1, "one thief with loot")
 
 	var fastest := 0.0
@@ -785,6 +793,353 @@ func _check_unwired() -> void:
 				folk.check_bolt_hit(goblin.position + Vector3.UP * 0.5)
 	check(not held, "without a satchel to ask there is no loot")
 	check(folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.position.is_finite()), "and nobody is lost")
+
+
+# The tell, the burrows, spells and blows, and the second look
+
+func _check_telegraph() -> void:
+	for how: String in ["dash", "thrust", "nova"]:
+		var thief := _start_theft([RING])
+		var victim := _victim_of(thief)
+		_until(func() -> bool: return thief.state == Thief.PICKPOCKET, victim, Vector3.BACK)
+		check(_alerted("thief_tug") == 1 and alerts.back().msg == "A Thief Goblin is tugging at your satchel!" \
+			and alerts.back().pos.is_equal_approx(thief.position) and reaches.size() == 1, "%s: the tug is felt at once" % how)
+		_pass(0.9, victim, Vector3.BACK)
+		check(steal_calls == 0 and satchel == [RING] and thief.state == Thief.PICKPOCKET, "%s: after 0.9 s nothing is gone" % how)
+		var out := (thief.position - victim).normalized()
+		if how == "dash":
+			victim -= out * 1.2
+		elif how == "thrust":
+			var blow := folk.apply_melee_hit(thief, 1, out * 2.4)
+			check(blow.hit and blow.interrupted and not blow.defeated and not blow.loot_recovered, "thrust: it breaks the reach")
+		else:
+			check(folk.apply_nova(victim, 3.0, 1, 3.0) == 1, "nova: it finds the thief")
+		_pass(1.0, victim, Vector3.BACK)
+		check(steal_calls == 0 and satchel == [RING] and thief.state == Thief.FLEE, "%s: the satchel stays whole" % how)
+
+
+func _check_burrows() -> void:
+	var dens := Burrows.new()
+	root.add_child(dens)
+	var places := {"root_hollow": Vector2(-12.5, -13.5), "emerald_fen": Vector2(34.0, 18.0), "briar_deep": Vector2(-34.5, -18.5)}
+	check(dens.burrows.size() == 3 and dens.burrows.all(func(burrow: Burrows.Burrow) -> bool:
+		var spot := Vector2(burrow.position.x, burrow.position.z)
+		return burrow.id == "burrow_" + burrow.region and spot.is_equal_approx(places[burrow.region]) \
+			and is_equal_approx(burrow.position.y, Layout.get_ground_height(spot.x, spot.y))), "three burrows, on the ground where they belong")
+	var stats := dens.get_stats()
+	check(stats.burrows == 3 and stats.stashed_count == 0 and stats.lights == 0 and stats.art_version == "A" and stats.v2_loaded == 3,
+		"both versions of each, and no lights %s" % stats)
+
+	var den := dens.burrows[1]
+	var near := den.position + Vector3(0, 0, 2.4)
+	check(dens.step(DT, near, true).prompt == {} and dens.get_active_burrow_markers().is_empty(), "an empty burrow has nothing to say")
+	check(not den.beacon.visible and not den.motes.visible, "nor to show")
+	for nothing: Dictionary in [{}, {"id": "relic_ring", "name": "Moon Ring", "rarity": "rare", "qty": 0}]:
+		check(dens.deposit_stolen_item("emerald_fen", nothing) == {} and dens.get_stats().stashed_count == 0, "it takes no %s" % nothing)
+
+	var item := RING.duplicate()
+	var dim := den.glows[0].emission_energy_multiplier
+	check(dens.deposit_stolen_item("emerald_fen", item) == {"burrow_id": "burrow_emerald_fen", "pos": den.position, "region": "emerald_fen"},
+		"a deposit tells where it went")
+	item.qty = 99
+	check(den.stashed_items == [RING], "and is a copy")
+	var markers := dens.get_active_burrow_markers()
+	check(markers.size() == 1 and markers[0].burrow_id == den.id and markers[0].pos == den.position and markers[0].count == 1 \
+		and markers[0].items == [RING], "one marker")
+	markers[0].items.clear()
+	check(den.stashed_items == [RING], "which can't touch the loot")
+	for i in 60:
+		dens.step(DT, FAR, false)
+	check(den.beacon.visible and den.motes.visible and den.glows.all(func(glow: StandardMaterial3D) -> bool:
+		return glow.emission_energy_multiplier > 10.0 * dim), "it lights up")
+	check(not dens.burrows[0].beacon.visible and not dens.burrows[2].beacon.visible, "the others don't")
+
+	check(dens.step(DT, den.position + Vector3(0, 0, 2.6), true).prompt == {}, "2.6 m is out of reach")
+	dens.step(DT, near, false)
+	var told: Dictionary = dens.step(DT, near, false).prompt
+	check(told.action == "burrow" and told.label == "[Hold F] Recover Stolen Loot from Goblin Burrow" and told.progress == 0.0 \
+		and told.detail == "1 item(s) recovered", "2.4 m is not %s" % told)
+	for i in 30:
+		told = dens.step(DT, near, true).prompt
+	check(absf(told.progress - 0.5 / 0.65) < 0.03, "0.5 s of F is most of the way (%.2f)" % told.progress)
+	check(dens.step(DT, near, false).prompt.progress == 0.0 and den.stashed_items == [RING], "letting go starts it over")
+	dens.deposit_stolen_item("emerald_fen", {"id": "frag_miststone", "name": "Miststone", "rarity": "common", "qty": 2})
+	check(dens.step(DT, near, false).prompt.detail == "2 item(s) recovered", "two things now")
+	dens.set_art_version(true)
+	check(den.refined.visible and not den.plain.visible and dens.get_stats().art_version == "B" and den.stashed_items.size() == 2,
+		"the other look keeps the loot")
+
+	var got: Array[Dictionary] = []
+	var held := 0.0
+	while got.is_empty() and held < 2.0:
+		got.assign(dens.step(DT, near, true).recovered)
+		held += DT
+	check(absf(held - 0.65) < 1.5 * DT, "the hold takes 0.65 s (%.3f)" % held)
+	check(got.size() == 2 and got[0] == RING and got[1].id == "frag_miststone" and got[1].qty == 2, "and gives back just what went in")
+	check(dens.get_stats().stashed_count == 0 and dens.get_active_burrow_markers().is_empty(), "leaving nothing")
+	var extra := 0
+	for i in 120:
+		extra += dens.step(DT, near, true).recovered.size()
+	check(extra == 0, "nothing comes twice")
+	check(not den.beacon.visible, "and the light goes out")
+	dens.deposit_stolen_item("emerald_fen", RING)
+	for i in 60:
+		extra += dens.step(DT, near, true).recovered.size()
+	check(extra == 0, "F still down from before doesn't count")
+	dens.step(DT, near, false)
+	for i in 60:
+		extra += dens.step(DT, near, true).recovered.size()
+	check(extra == 1, "pressed anew it does")
+
+	check(dens.deposit_stolen_item("nowhere", RING, dens.burrows[2].position + Vector3(3, 0, 0)).burrow_id == "burrow_briar_deep",
+		"a stray goes to the nearest burrow")
+	dens.set_reveal(1.0)
+	check(dens._skins.all(func(skin: StandardMaterial3D) -> bool: return skin.emission_energy_multiplier > 0.1), "the reveal reaches them")
+	dens.set_reveal(0.0)
+	dens.set_art_version(false)
+	check(dens.burrows.all(func(burrow: Burrows.Burrow) -> bool: return burrow.plain.visible and not burrow.refined.visible), "and back to the first look")
+	dens.reset()
+	check(dens.get_stats().stashed_count == 0 and dens.get_stats().lights == 0, "a new raid starts with empty burrows")
+	dens.free()
+
+
+## From the satchel to the thief, to the burrow and back, one ring all the way.
+func _check_stash() -> void:
+	var dens := Burrows.new()
+	root.add_child(dens)
+	for region: String in ["root_hollow", "emerald_fen", "briar_deep"]:
+		_start()
+		var thief: Thief = _of("thief", region)[0]
+		_only([thief])
+		satchel.assign([RING])
+		var stashes: Array[Dictionary] = []
+		folk.on_loot_stashed_fn = func(from: String, item: Dictionary, pos: Vector3) -> void:
+			stashes.append({"region": from, "item": item, "pos": pos, "thief": thief.position})
+			dens.deposit_stolen_item(from, item, pos)
+		var victim := _let_steal(thief)
+		check(satchel.is_empty() and thief.stolen_item == RING and dens.get_stats().stashed_count == 0, "%s: the thief has the ring" % region)
+		_until(func() -> bool: return not stashes.is_empty(), victim, Vector3.FORWARD, 60.0)
+		check(stashes.size() == 1 and stashes[0].region == region and stashes[0].item == RING and stashes[0].pos == stashes[0].thief,
+			"%s: once away it stashes it" % region)
+		check(thief.stolen_item.is_empty() and folk.get_active_thief_count() == 0 and not thief.sack.visible, "%s: and no longer has it" % region)
+		check(_alerted("loot_lost") == 1 and alerts.back().msg.contains("Moon Ring") and alerts.back().msg.contains("burrow"),
+			"%s: the wizard is told where" % region)
+		folk.check_bolt_hit(thief.position + Vector3.UP * 0.5)
+		_pass(20.0, victim)
+		check(stashes.size() == 1 and returned.is_empty(), "%s: it is not given back as well" % region)
+		var markers := dens.get_active_burrow_markers()
+		check(markers.size() == 1 and markers[0].region == region and markers[0].items == [RING], "%s: it lies in the burrow there" % region)
+		var got: Array[Dictionary] = []
+		dens.step(DT, FAR, false)
+		for i in 90:
+			got.append_array(dens.step(DT, markers[0].pos, true).recovered)
+		check(got == [RING] and dens.get_stats().stashed_count == 0, "%s: and comes out once" % region)
+	dens.free()
+
+
+## Brings one of each kind to where it is on the move, alone. Answers with where the wizard stands.
+func _set_going(kind: String) -> Array:
+	_start()
+	var one: Creature = folk.guards[0] if kind == "skeleton" else _of(kind)[0]
+	_only([one])
+	var going: int = {"skeleton": Guard.CHASE, "scavenger": Goblin.SCURRY_FLEE, "thief": Thief.STALK_BEHIND, "aggressive": Raider.RUSH}[kind]
+	var player := one.position + Vector3(0, 0, 5.0 if kind == "scavenger" else 8.0)
+	_until(func() -> bool: return one.state == going, player, Vector3.BACK)
+	check(one.state == going, "a %s on the move" % kind)
+	return [one, player]
+
+
+func _fastest(one: Creature, seconds: float, player: Vector3) -> float:
+	var fastest := 0.0
+	for i in roundi(seconds / DT):
+		var was := one.at()
+		folk.step(DT, player, Vector3.BACK, player + PACK_UP)
+		fastest = maxf(fastest, was.distance_to(one.at()) / DT)
+	return fastest
+
+
+func _check_snare() -> void:
+	for kind: String in ["skeleton", "scavenger", "thief", "aggressive"]:
+		var pair := _set_going(kind)
+		var one: Creature = pair[0]
+		var player: Vector3 = pair[1]
+		var free := _fastest(one, 0.3, player)
+		check(folk.apply_snare(one.position + Vector3(3, 0, 0), 2.9, 1.0) == 0 and folk.apply_snare(one.position + Vector3.UP * 2.0, 3.0, 1.0) == 0 \
+			and one.snared == 0.0, "%s: beside or below the snare is safe" % kind)
+		check(folk.apply_snare(one.position + Vector3(1, 0, 0), 2.0, 1.0) == 1 and folk.get_stats().snared == 1, "%s: in it is not" % kind)
+		check(one.body.material_overlay == folk._snare_ink, "%s: it shows" % kind)
+		var slow := _fastest(one, 0.5, player)
+		check(free > 1.0 and absf(slow / free - 0.15) < 0.02, "%s: down to 15 %% (%.2f of %.2f m/s)" % [kind, slow, free])
+		folk.apply_snare(one.position, 1.0, 0.1)
+		check(one.snared > 0.4, "%s: a shorter snare doesn't cut a longer one" % kind)
+		_pass(0.6, player, Vector3.BACK)
+		check(one.snared == 0.0 and one.body.material_overlay == null, "%s: it wears off after 1 s" % kind)
+		check(_fastest(one, 0.2, player) > 0.9 * free, "%s: and it is as fast as before" % kind)
+		check(hits.is_empty() and returned.is_empty(), "%s: no harm done" % kind)
+
+	var pair := _of("aggressive", "briar_deep")
+	_only(pair)
+	check(folk.apply_snare((pair[0].position + pair[1].position) / 2.0, Raider.RALLY, 1.0) == 2, "two at once")
+	folk.reset()
+	check(folk.get_stats().snared == 0, "a new start frees them")
+
+
+func _check_nova() -> void:
+	for kind: String in ["skeleton", "scavenger", "thief", "aggressive"]:
+		_start()
+		var one: Creature = folk.guards[0] if kind == "skeleton" else _of(kind)[0]
+		_only([one])
+		var from := one.position
+		check(folk.apply_nova(from - Vector3(4, 0, 0), 3.9, 1, 3.0) == 0 and folk.apply_nova(from + Vector3.UP * 2.0, 3.0, 1, 3.0) == 0, "%s: out of range" % kind)
+		check(folk.apply_nova(from - Vector3(1, 0, 0), 4.0, 1, 3.0) == 1, "%s: hit" % kind)
+		if kind in ["skeleton", "aggressive"]:
+			check(one.hp == 1, "%s: for 1" % kind)
+		var t := _until(func() -> bool: return one.shoved == Vector2.ZERO, FAR)
+		var way := one.position - from
+		check(t > 0.0 and t < 0.5 and way.x > 2.0 and way.x < 3.1 and absf(way.z) < 1.0, "%s: thrown outward %s" % [kind, way])
+
+		_only([one])
+		from = one.position
+		walls.assign([Rect2(from.x + 1.5, from.z - 6.0, 1.0, 12.0)])
+		folk.apply_nova(from - Vector3(1, 0, 0), 4.0, 1, 5.0)
+		var is_out := true
+		for i in 60:
+			folk.step(DT, FAR)
+			is_out = is_out and not _is_walled(one.position.x, one.position.z, one.body_r - 0.01) and one.position.x < from.x + 1.5
+		check(is_out and one.shoved == Vector2.ZERO, "%s: a wall stops it" % kind)
+
+	var loot := RING.duplicate()
+	var thief := _start_theft([loot])
+	_let_steal(thief)
+	check(folk.apply_nova(thief.position + Vector3(0, 0, 1), 4.0, 1, 3.0) == 1, "a nova catches the thief")
+	_check_given_back(thief, loot, "nova")
+	folk.apply_nova(thief.position + Vector3(0, 0, 1), 4.0, 1, 3.0)
+	_pass(3.0, FAR)
+	check(returned.size() == 1, "nova: once only")
+
+	_start()
+	var pair := _of("aggressive", "briar_deep")
+	_only(pair)
+	check(folk.apply_nova((pair[0].position + pair[1].position) / 2.0, Raider.RALLY, 2, 1.0) == 2, "a nova of 2 hits both raiders")
+	check(pair.all(func(raider: Raider) -> bool: return raider.state == Goblin.STARTLED_DROP), "and is the end of them")
+	check(folk.apply_nova(pair[0].position, Raider.RALLY, 1, 1.0) == 0, "whoever is down is left alone")
+
+
+func _check_melee() -> void:
+	_start()
+	var guard: Guard = folk.guards[0]
+	_only([guard])
+	var player := guard.position + Vector3(0, 0, 3)
+	_until(func() -> bool: return guard.state == Guard.TELEGRAPH, player)
+	_strike_down(guard, player, "skeleton", Guard.CHASE)
+	_start()
+	var raider: Raider = _of("aggressive")[0]
+	_only([raider])
+	player = raider.position + Vector3(6, 0, 0)
+	_until(func() -> bool: return raider.state == Raider.TELEGRAPH, player)
+	_strike_down(raider, player, "raider", Raider.RUSH)
+
+	var loot := RING.duplicate()
+	var thief := _start_theft([loot])
+	_let_steal(thief)
+	var blow := folk.apply_melee_hit(thief, 1, Vector3(0, 0, -2.4))
+	check(blow.hit and blow.loot_recovered and not blow.defeated, "a blow at a thief with loot %s" % blow)
+	_check_given_back(thief, loot, "thrust")
+	check(not folk.apply_melee_hit(thief, 1, Vector3.ZERO).loot_recovered and returned.size() == 1, "thrust: once only")
+
+	_start()
+	var few: Array = [folk.guards[0], _of("thief")[0], _of("scavenger")[0]]
+	_only(few)
+	var targets := folk.get_melee_targets()
+	check(targets.size() == 3 and targets.all(func(target: Dictionary) -> bool:
+		return target.ref in few and target.pos == target.ref.position and target.radius == target.ref.hit_r and target.hittable), "three awake, three targets")
+	few[2].take_hit()
+	few[2].take_hit()
+	check(folk.get_melee_targets().filter(func(target: Dictionary) -> bool: return target.hittable).size() == 2, "one that is down is no target")
+	var gone: Variant = Guard.new()
+	gone.free()
+	for nobody: Variant in [null, gone, few[2], _of("aggressive")[0]]:
+		var miss := folk.apply_melee_hit(nobody, 1, Vector3.RIGHT)
+		check(not miss.hit and not miss.defeated and not miss.interrupted and not miss.loot_recovered, "a blow at nobody is nothing")
+
+
+## Two blows at one with its weapon raised.
+func _strike_down(one: Creature, player: Vector3, who: String, then: int) -> void:
+	var from := one.position
+	var out := (from - player).normalized()
+	var blow := folk.apply_melee_hit(one, 1, out * 2.4)
+	check(blow.hit and blow.interrupted and not blow.defeated and one.state == then, "%s: a blow breaks the swing %s" % [who, blow])
+	_pass(0.25, player)
+	var pushed := (one.position - from).dot(out)
+	check(hits.is_empty() and pushed > 1.7 and pushed < 2.5, "%s: which never lands, and pushes it back (%.2f m)" % [who, pushed])
+	blow = folk.apply_melee_hit(one, 1, out)
+	check(blow.hit and blow.defeated and not one.is_hittable(), "%s: a second one fells it" % who)
+
+
+func _check_art_swap() -> void:
+	_start()
+	check(folk.get_stats().art_version == "A" and folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.refined == null), "the first look, and no other loaded yet")
+	folk.set_art_version(true)
+	check(folk.get_stats().art_version == "B" and folk.goblins.all(func(goblin: Goblin) -> bool:
+		return goblin.refined != null and goblin.model == goblin.refined.model and goblin.model.visible and not goblin.plain.model.visible),
+		"all ten have a sculpted model, and wear it")
+	check(folk.goblins.all(func(goblin: Goblin) -> bool:
+		return goblin.plain.model.find_children("*", "MeshInstance3D", true, false).all(func(part: Node3D) -> bool: return not part.is_visible_in_tree()) \
+			and goblin.model.find_children("*", "BoneAttachment3D", true, false).is_empty()), "without the props of the first")
+	check(folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.model.scale.is_equal_approx(Vector3.ONE * goblin.build)), "at the same size")
+	check(folk.goblins.all(func(goblin: Goblin) -> bool:
+		return ["Idle", "StumpCrouch", "Rummage", "ScurryFlee"].all(func(clip: String) -> bool: return goblin.clips.has_animation(clip))), "with the four clips")
+	var skin := _of("thief")[0].body.get_active_material(0) as StandardMaterial3D
+	var bare := skin.albedo_color
+	folk.set_reveal(1.0)
+	check(skin.albedo_color.is_equal_approx(bare * CozyCreatures.BODY_REVEALED), "the reveal cools it too")
+	folk.set_reveal(0.0)
+	check(skin.albedo_color.is_equal_approx(bare), "and lets go")
+	check(folk.find_children("*", "Light3D", true, false).is_empty(), "no lights")
+	folk.reset()
+	check(folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.model == goblin.refined.model and goblin.model.visible), "a new start keeps the look")
+	folk.set_art_version(false)
+	check(folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.model == goblin.plain.model and goblin.model.visible and not goblin.refined.model.visible), "and back")
+
+	# The same robbery with and without changing looks all the time.
+	var tracks: Array[Array] = []
+	for swaps: bool in [false, true]:
+		var thief := _start_theft([RING])
+		var victim := _victim_of(thief)
+		var track := []
+		var is_one := true
+		var shows_loot := true
+		for i in roundi(20.0 / DT):
+			if swaps and i % 7 == 0:
+				folk.set_art_version(i % 14 == 0)
+			if i == 60:
+				folk.apply_snare(thief.position, 1.0, 0.5)
+			folk.step(DT, victim, Vector3.BACK, victim + PACK_UP)
+			track.append([thief.position, thief.state, thief.yaw, snappedf(thief.state_time, 0.001)])
+			if swaps:
+				is_one = is_one and thief.plain.model.visible != thief.refined.model.visible
+				shows_loot = shows_loot and thief.sack.is_visible_in_tree() == not thief.stolen_item.is_empty()
+				if thief.snared > 0.0 and thief.flash <= 0.0:
+					is_one = is_one and thief.body.material_overlay == folk._snare_ink
+		tracks.append(track)
+		check(thief.state == Thief.FLEE_WITH_LOOT, "%s: it robs the wizard" % ("changing looks" if swaps else "in one look"))
+		check(is_one and shows_loot, "one model at a time, the loot on whichever it is")
+	check(tracks[0] == tracks[1], "and the look makes no difference to what it does")
+
+	_start()
+	folk.set_art_version(true)
+	folk.reset()
+	for goblin in folk.goblins:
+		_only([goblin])
+		for i in roundi(12.0 / DT):
+			folk.step(DT, _to3(goblin.home + Vector2(0, 5)), Vector3.BACK)
+			if i == 400:
+				folk.check_bolt_hit(goblin.position + Vector3.UP * 0.5)
+	check(folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.position.is_finite()), "every kind goes about its business in the second look")
+
+	_start(false)
+	folk.set_art_version(true)
+	check(folk.goblins.all(func(goblin: Goblin) -> bool: return goblin.model.name == &"ModelV2"), "the first two goblins have one as well")
 
 
 # The real pockets and the real satchel

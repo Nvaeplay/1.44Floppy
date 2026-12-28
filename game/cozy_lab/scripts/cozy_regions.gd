@@ -14,12 +14,30 @@ const Island := preload("res://diorama/scripts/island_layout.gd")
 const Glb := preload("res://diorama/scripts/glb_loader.gd")
 const Mats := preload("res://province/scripts/province_materials.gd")
 const Ambience := preload("res://province/scripts/province_ambience.gd")
+const Pal := preload("res://diorama/scripts/diorama_palette.gd")
+const Foraging := preload("res://cozy_lab/scripts/cozy_foraging.gd")
 
 const DIORAMA_DIR := "res://diorama/assets/models/"
 const PROVINCE_DIR := "res://province/assets/models/"
 const GATEWAY := "res://diorama/assets/lookdev_v2/waystone_gateway.glb"
 const DIORAMA_MODELS: Array[String] = ["bridge", "pedestal_lantern", "tree_hero", "tree_small",
 	"crystal_cluster", "crystal_cluster_alt"]
+
+const REFINED_DIR := "res://cozy_lab/assets/models_v2/"
+## What version B draws in place of a set piece, on the same footprint and under the same
+## lamps. `in` names the regions, or all of them; `every` takes one in so many; `sink` is how
+## deep it stands, for these models end at the ground. The cove keeps its swirling gateway,
+## and the woods mix both trees. The arch would open onto a solid wall, so the wall stays
+## and fills it.
+const REFINED := {
+	"waystone_gateway": {"model": "waystone_gateway_v2", "in": ["oracle_highlands"], "sink": 0.1},
+	"outpost_shack": {"model": "outpost_shack_v2", "sink": 0.15},
+	"camp_lantern": {"model": "camp_lantern_v2", "sink": 0.05},
+	"ruin_wall": {"model": "ruin_arch_v2", "in": ["sanctuary", "sunken_ruins"], "sink": 0.1, "keeps": true},
+	"tree_hero": {"model": "tree_hero_v2", "every": 2, "sink": 0.1},
+}
+## How the canopy of version B glows, like version A's.
+const CANOPY_GLOW := 0.14
 
 const TOON_SHADER := "res://diorama/shaders/toon_pixel_surface.gdshader"
 const CRYSTAL_SHADER := "res://diorama/shaders/crystal_glow.gdshader"
@@ -110,14 +128,14 @@ const DRESSING := {
 		["tree_small", 16.2, 15.4, 130.0, 1.3],
 		["tree_small", 9.0, 17.4, 250.0, 1.2],
 		["tree_small", 12.6, 16.8, 75.0, 1.0],
-		["crystal_cluster", 11.3, 8.0, 20.0, 1.0],
+		["crystal_cluster", 11.6, 11.8, 20.0, 1.0],
 		["crystal_cluster_alt", 3.7, 12.6, 200.0, 1.1],
 		["crystal_cluster", 15.6, 13.2, 110.0, 1.2],
 		["ruin_wall", 13.2, 14.4, -38.0, 1.0],
 		["ruin_wall", 18.3, 6.8, 88.0, 0.8],
 		["timber_fence", 6.8, 17.0, 12.0, 1.0],
 		["camp_lantern", 12.9, 10.7, 200.0, 0.9],
-		["camp_lantern", 4.9, 11.9, 150.0, 0.9],
+		["camp_lantern", 5.4, 13.6, 150.0, 0.9],
 		["gnarled_root", 8.8, 14.8, 70.0, 0.9],
 		# On the way south to the ruins.
 		["tree_hero", 11.6, 21.2, 20.0, 1.1],
@@ -364,6 +382,7 @@ const STONE := {
 
 var reveal := 0.0
 var style_mode := "pixel"
+var art_v2 := true                      ## version B of what REFINED lists, or version A
 var load_all := false
 var reveal_materials: Array[ShaderMaterial] = []
 var region_roots := {}                  ## id -> Node3D
@@ -402,7 +421,8 @@ var _focus := Vector3(INF, 0.0, 0.0)
 var _light_focus := Vector3(INF, 0.0, 0.0)
 
 var _halos: Array[MeshInstance3D] = []
-var _pulses := {}                       ## "halo", "circuit", "veil" -> [material, energy]
+var _pulses := {}                       ## "halo", "circuit", "veil", with "_v2" for version B's -> [material, energy]
+var _looks: Array[Look] = []
 var _swarms := {}                       ## kind -> Swarm
 
 var _placed := 0
@@ -576,6 +596,18 @@ func set_reveal(amount: float) -> void:
 		fly.paint(flies.buffer, fly.color.lerp(PHOSPHOR, Ambience.REVEAL_SHIFT * reveal))
 
 
+## Version B draws the painted models of REFINED, version A the diorama's and the province's
+## own. What blocks, what is lit and what grows are the same in both.
+func set_art_version(use_v2: bool) -> void:
+	art_v2 = use_v2
+	for look in _looks:
+		_wear(look)
+	if _built:
+		# Paints made just now have missed these.
+		set_style_mode(style_mode)
+		set_reveal(reveal)
+
+
 ## Takes the still crystals and chests out of sight, for whoever puts live ones in their
 ## place. What they block and the light they give stay.
 func hide_interactive_statics() -> void:
@@ -641,6 +673,7 @@ func get_stats() -> Dictionary:
 		"shadow_lights": shadows,
 		"motes": motes,
 		"style": style_mode,
+		"art_version": "B" if art_v2 else "A",
 		"reveal": reveal,
 	}
 
@@ -757,6 +790,15 @@ class Part:
 	var triangles: int
 
 
+## The set pieces of one kind in one region that differ between the versions.
+class Look:
+	var home: Node3D
+	var kind: String
+	var places: Array[Transform3D] = []
+	var plain: Array[Node3D] = []       ## version A
+	var refined: Array[Node3D] = []     ## version B, empty until wanted, or if its model failed
+
+
 ## A model's meshes in our own materials. Each file is read once.
 func _model(kind: String) -> Array:
 	if _models.has(kind):
@@ -767,6 +809,8 @@ func _model(kind: String) -> Array:
 	var unused: Array[ShaderMaterial] = []
 	if kind == "waystone_gateway":
 		root = Glb.load_scene(GATEWAY)
+	elif kind.ends_with("_v2"):
+		root = _read_refined(kind)
 	elif kind in DIORAMA_MODELS:
 		root = Glb.load_scene(DIORAMA_DIR + kind + ".glb")
 		if root != null:
@@ -800,6 +844,25 @@ func _model(kind: String) -> Array:
 	return parts
 
 
+## A model of version B. The gateway keeps the materials it came with, as version A's does,
+## and so does all that glows. The rest gets the diorama's paint, and backs to its sheets.
+func _read_refined(kind: String) -> Node3D:
+	var root := Glb.load_scene(REFINED_DIR + kind + ".glb")
+	if root == null or kind == "waystone_gateway_v2":
+		return root
+	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if node.name.contains("Glow"):
+			continue
+		var is_canopy := node.name.contains("Canopy")
+		var paint := Pal.make_surface_mat("", Color.WHITE, Vector3.ONE, CANOPY_GLOW if is_canopy else 0.0,
+			Glb.SWAY if is_canopy else 0.0)
+		if paint is ShaderMaterial:
+			paint.set_shader_parameter("albedo_tex", (node.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
+		node.mesh = Foraging._two_sided(node.mesh, Vector2(0.0, 1.0))
+		node.mesh.surface_set_material(0, paint)
+	return root
+
+
 func _own(kind: String, source: Material, surface: int) -> Material:
 	if source is BaseMaterial3D:
 		if not _own_paints.has(source):
@@ -808,7 +871,7 @@ func _own(kind: String, source: Material, surface: int) -> Material:
 			_plain_paints.append(plain)
 			for part: String in ["Halo", "Circuit", "Veil"]:
 				if source.resource_name.contains(part):
-					_pulses[part.to_lower()] = [plain, plain.emission_energy_multiplier]
+					_pulses[part.to_lower() + ("_v2" if kind.ends_with("_v2") else "")] = [plain, plain.emission_energy_multiplier]
 		return _own_paints[source]
 	if source == null:
 		push_error("%s surface %d has no material" % [kind, surface])
@@ -851,7 +914,45 @@ func _dress(id: String) -> void:
 		for k in GROWTH[id][kind]:
 			_grow(batch, id, kind, first)
 	for kind: String in batch:
-		_draw_batch(region_roots[id], kind, batch[kind])
+		var look := Look.new()
+		look.home = region_roots[id]
+		look.kind = kind
+		var kept := []
+		for k in batch[kind].size():
+			if _is_refined(id, kind, k):
+				look.places.append(batch[kind][k])
+			else:
+				kept.append(batch[kind][k])
+		if not kept.is_empty():
+			_draw_batch(look.home, kind, kept)
+		if not look.places.is_empty():
+			look.plain = _draw_batch(look.home, kind, look.places)
+			_looks.append(look)
+			_wear(look)
+
+
+## Has version B something else for the k-th of its kind in a region?
+func _is_refined(id: String, kind: String, k: int) -> bool:
+	if not REFINED.has(kind):
+		return false
+	var spec: Dictionary = REFINED[kind]
+	var every: int = spec.get("every", 1)
+	return k % every == every - 1 and (not spec.has("in") or spec["in"].has(id))
+
+
+## Shows the version that is on. A model that failed leaves version A standing.
+func _wear(look: Look) -> void:
+	var spec: Dictionary = REFINED[look.kind]
+	if art_v2 and look.refined.is_empty():
+		var sunk := []
+		for place in look.places:
+			sunk.append(place.translated(Vector3.DOWN * spec.sink))
+		look.refined = _draw_batch(look.home, spec.model, sunk)
+	var is_refined := art_v2 and not look.refined.is_empty()
+	for node in look.refined:
+		node.visible = is_refined
+	for node in look.plain:
+		node.visible = not is_refined or spec.has("keeps")
 
 
 func _set_down(batch: Dictionary, id: String, kind: String, at: Vector2, yaw: float, size: float) -> void:
@@ -948,14 +1049,15 @@ func _add_lamp(id: String, at: Vector3, color: Color, energy: float, reach: floa
 	_lamps.append(lamp)
 
 
-## One node per mesh, however many copies stand in the pocket.
-func _draw_batch(parent: Node3D, kind: String, places: Array) -> void:
+## One node per mesh, however many copies stand in the pocket. Returns the nodes.
+func _draw_batch(parent: Node3D, kind: String, places: Array) -> Array[Node3D]:
+	var drawn: Array[Node3D] = []
 	for part: Part in _model(kind):
 		_triangles += part.triangles * places.size()
 		var node: GeometryInstance3D
-		if kind == "waystone_gateway" and part.title.contains("Glow"):
+		if kind.begins_with("waystone_gateway") and part.title.contains("Glow"):
 			for place: Transform3D in places:
-				_hang_glow(parent, part, place)
+				drawn.append(_hang_glow(parent, part, place))
 			continue
 		if places.size() == 1:
 			var one := MeshInstance3D.new()
@@ -976,12 +1078,14 @@ func _draw_batch(parent: Node3D, kind: String, places: Array) -> void:
 		if not part.casts:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node, true)
+		drawn.append(node)
 		if kind in INTERACTIVE:
 			_interactive_statics.append(node)
+	return drawn
 
 
 ## The gateway's glow, with its ring cut loose so it can turn about its own middle.
-func _hang_glow(parent: Node3D, part: Part, place: Transform3D) -> void:
+func _hang_glow(parent: Node3D, part: Part, place: Transform3D) -> Node3D:
 	var still := ArrayMesh.new()
 	var ring := ArrayMesh.new()
 	var hub := Vector3.ZERO
@@ -989,7 +1093,7 @@ func _hang_glow(parent: Node3D, part: Part, place: Transform3D) -> void:
 		var paint := part.mesh.surface_get_material(i)
 		var arrays := part.mesh.surface_get_arrays(i)
 		var into := still
-		if _pulses.has("halo") and paint == _pulses.halo[0]:
+		if paint.resource_name.contains("Halo"):
 			into = ring
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var box := AABB(points[0], Vector3.ZERO)
@@ -1003,10 +1107,12 @@ func _hang_glow(parent: Node3D, part: Part, place: Transform3D) -> void:
 		into.surface_set_material(into.get_surface_count() - 1, paint)
 	var front := _group("WaystoneFront", parent)
 	front.transform = place * part.xf
-	_show(front, "WaystoneGlow", still, null, false)
+	if still.get_surface_count() > 0:
+		_show(front, "WaystoneGlow", still, null, false)
 	var halo := _show(front, "WaystoneHalo", ring, null, false)
 	halo.position = hub
 	_halos.append(halo)
+	return front
 
 
 func _glow_waystone() -> void:
@@ -1019,7 +1125,7 @@ func _glow_waystone() -> void:
 		"veil": (0.75 + 0.5 * beat) * lerpf(1.0, 1.35, reveal),
 	}
 	for part: String in _pulses:
-		_pulses[part][0].emission_energy_multiplier = _pulses[part][1] * shares[part]
+		_pulses[part][0].emission_energy_multiplier = _pulses[part][1] * shares[part.trim_suffix("_v2")]
 
 
 ## Broken rock along the foot of the rim, heavy in the north and west and low where the

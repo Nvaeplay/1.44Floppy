@@ -1,6 +1,7 @@
 extends SceneTree
-## Checks the expedition's overlay and the satchel against the real inventory, ledger, vitals
-## and sound. Headless draws nothing, so this covers contents, behaviour and layout, not looks.
+## Checks the expedition's overlay, the satchel and the Sanctuary's workshops against the real
+## inventory, ledger, reputation, vitals and sound. Headless draws nothing, so this covers
+## contents, behaviour and layout, not looks.
 ## Nothing is read from or written to the player's own profile.
 ## Run: godot --headless --path game --script res://cozy_lab/tests/verify_cozy_ui.gd
 
@@ -10,6 +11,10 @@ const Inventory := preload("res://cozy_lab/scripts/cozy_inventory.gd")
 const Economy := preload("res://cozy_lab/scripts/cozy_economy.gd")
 const Vitals := preload("res://cozy_lab/scripts/cozy_vitals.gd")
 const Audio := preload("res://cozy_lab/scripts/cozy_audio.gd")
+const Hub := preload("res://cozy_lab/scripts/cozy_sanctuary_hub.gd")
+const HubUi := preload("res://cozy_lab/scripts/cozy_hub_ui.gd")
+const Progression := preload("res://cozy_lab/scripts/cozy_progression.gd")
+const Reputation := preload("res://cozy_lab/scripts/cozy_reputation.gd")
 
 const DT := 1.0 / 60.0
 const TIMEOUT := 90.0
@@ -67,6 +72,8 @@ func _run() -> void:
 	await _check_summary(hud)
 	await _check_hud_layout(hud)
 	await _check_satchel(hud)
+	_check_stations()
+	await _check_hub_ui()
 	hud.queue_free()
 	behind.queue_free()
 	await process_frame
@@ -315,6 +322,8 @@ func _check_satchel(hud: CozyHud) -> void:
 	_check_volumes(ui, audio)
 	await _check_lab(ui, audio)
 	_check_reveal(ui)
+	await _check_art_toggle(ui)
+	await _check_safe_pocket(ui, inventory)
 	await _check_ui_layout(ui, inventory)
 	check(sounds.all(func(event_name: String) -> bool: return Audio.UI_EVENTS.has(event_name)), "every sound asked for exists")
 	var bare := InventoryUi.new()
@@ -324,6 +333,9 @@ func _check_satchel(hud: CozyHud) -> void:
 	check(bare.sliders.all(func(slider: HSlider) -> bool: return not slider.editable), "without sound the sliders are locked")
 	bare.sync_audio_lab()
 	check(_lab_buttons(bare).all(func(b: Button) -> bool: return b.disabled and not b.button_pressed), "and the audio lab with them")
+	check(not bare.art_button.disabled, "but not the art button")
+	bare.select_slot(0)
+	check(bare.trigger_safe_selected().is_empty(), "and nothing goes from an empty slot into the safe pocket")
 	bare.queue_free()
 	ui.queue_free()
 	audio.queue_free()
@@ -545,6 +557,85 @@ func _check_reveal(ui: InventoryUi) -> void:
 	check(ui._card_box.border_color == before, "and back")
 
 
+## With real clicks.
+func _check_art_toggle(ui: InventoryUi) -> void:
+	var told: Array[bool] = []
+	ui.on_art_version_fn = func(use_v2: bool) -> void: told.append(use_v2)
+	await process_frame
+	check(ui.art_button.text == "Art [U]: B (Refined)" and ui.art_button.button_pressed, "the refined art is on to begin with")
+	sounds.clear()
+	_click(ui.art_button.get_global_rect().get_center())
+	check(ui.art_button.text == "Art [U]: A (Orig)" and not ui.art_button.button_pressed and told == [false], "a click brings back the original")
+	await process_frame
+	_click(ui.art_button.get_global_rect().get_center())
+	check(ui.art_v2 and ui.art_button.button_pressed and told == [false, true], "another the refined")
+	check(sounds == ["click", "click"], "both are heard")
+	ui.set_art_version(false)
+	check(ui.art_button.text == "Art [U]: A (Orig)" and told.size() == 2, "a version set elsewhere shows, and is not reported back")
+	ui.set_art_version(true)
+
+
+## With real clicks.
+func _check_safe_pocket(ui: InventoryUi, inventory: Inventory) -> void:
+	var told: Array[int] = []
+	ui.on_safe_pocket_changed_fn = func() -> void: told.append(inventory.safe_pocket.size())
+	inventory.clear()
+	inventory.add_item("frag_voidglass", 2)
+	inventory.add_item("mana_phial", 1)
+	ui.select_slot(-1)
+	await process_frame
+	check(ui.safe_label.text == "SAFE POCKET (0 / 1) · Survives defeat · Thief-proof" and ui.safe_cells.size() == 1, ui.safe_label.text)
+	check(ui.safe_strip.get_global_rect().position.y >= ui.grid.get_global_rect().end.y, "right below the slots")
+	check(ui.safe_button.disabled, "nothing selected, nothing to move")
+	_click_cell(ui, 0)
+	check(not ui.safe_button.disabled and ui.safe_button.text == "Move to Safe", "a stack can be moved to safety")
+	_click(ui.safe_button.get_global_rect().get_center())
+	check(inventory.slots[0].is_empty() and inventory.safe_pocket == [{"item_id": "frag_voidglass", "qty": 2}] and told == [1], "the button moves it, and the game is told")
+	check(ui.safe_cells[0].quantity.text == "x2" and ui.safe_label.text.begins_with("SAFE POCKET (1 / 1)"), "the strip shows it")
+	check(ui.safe_selected == 0 and ui.selected == -1 and ui.name_label.text == Economy.ITEMS.frag_voidglass.name, "the selection goes with it")
+	check(ui.safe_button.text == "Remove from Safe" and ui.use_button.disabled and ui.drop_button.disabled, "in there it is neither used nor dropped")
+	check(ui.trigger_drop_selected().is_empty() and ui.trigger_use_selected().is_empty() and inventory.safe_pocket[0].qty == 2, "not by the game either")
+
+	_click_cell(ui, 1)
+	check(ui.selected == 1 and ui.safe_selected == -1 and not ui.use_button.disabled, "a click in the satchel leaves the pocket")
+	sounds.clear()
+	_click(ui.safe_button.get_global_rect().get_center())
+	check(told.size() == 1 and not inventory.slots[1].is_empty() and ui.hint_label.text == "The safe pocket is full.", ui.hint_label.text)
+	check(sounds == ["inv_full"], "which is heard")
+	_click(ui.safe_cells[0].get_global_rect().get_center())
+	check(ui.safe_selected == 0 and ui.selected == -1 and told.size() == 1, "a click selects what is safe")
+	_click(ui.safe_button.get_global_rect().get_center())
+	check(inventory.safe_pocket.is_empty() and ui.selected == 0 and inventory.slots[0].get("qty") == 2 and told == [1, 0], "the button takes it out again")
+	_click_cell(ui, 0)
+	_click(ui.safe_cells[0].get_global_rect().get_center())
+	check(ui.moving == false and inventory.safe_pocket.size() == 1, "an item picked up can be put down in the pocket")
+	ui.trigger_safe_selected()
+	ui.select_slot(1)
+	_shift(true)
+	_click(ui.safe_cells[0].get_global_rect().get_center())
+	_shift(false)
+	check(inventory.safe_pocket[0].item_id == "mana_phial", "shift does it at once")
+
+	inventory.clear()
+	while inventory.add_item("pilgrim_bell", 1).added > 0:
+		pass
+	ui.select_safe_slot(0)
+	var deal := ui.trigger_safe_selected()
+	check(not deal.ok and deal.moved == 0 and inventory.safe_pocket.size() == 1 and ui.safe_selected == 0, "a full satchel takes nothing back: " + ui.hint_label.text)
+	inventory.clear()
+	inventory.set_satchel_tier(2)
+	check(ui.safe_cells.size() == 2 and ui.safe_label.text.begins_with("SAFE POCKET (1 / 2)"), "a better satchel has two safe slots")
+	inventory.add_item("frag_miststone", 3)
+	ui.select_slot(0)
+	ui.trigger_safe_selected()
+	check(inventory.safe_pocket.size() == 2 and ui.safe_selected == 1, "and fills both")
+	inventory.forfeit_main_satchel_on_defeat()
+	check(ui.safe_cells.map(func(cell: InventoryUi.Cell) -> String: return cell.quantity.text) == ["x1", "x3"], "a defeat leaves them be")
+	inventory.load_safe_pocket([] as Array[Dictionary])
+	inventory.set_satchel_tier(1)
+	ui.on_safe_pocket_changed_fn = Callable()
+
+
 ## The card must not grow, whatever is in it: every item, every satchel, every window.
 func _check_ui_layout(ui: InventoryUi, inventory: Inventory) -> void:
 	inventory.clear()
@@ -565,6 +656,9 @@ func _check_ui_layout(ui: InventoryUi, inventory: Inventory) -> void:
 				readable[odd] = true
 		check(fits, "every item fits the card")
 		check(readable.is_empty(), "every character is in the font %s" % [readable.keys()])
+	inventory.load_safe_pocket([{"item_id": "frag_miststone", "qty": 12}, {"item_id": "floppy_cipher", "qty": 1}] as Array[Dictionary])
+	ui.select_safe_slot(0)
+	await process_frame
 	var parts: Array[Control] = [ui.title_label, ui.close_button, ui.slots_label, ui.weight_label, ui.haul_label, ui.gold_label,
 		ui.hint_label, ui.name_label, ui.rarity_label, ui.stack_label, ui.value_label, ui.description_label, ui.uses_box,
 		ui.use_button, ui.drop_button, ui.value_button, ui.rarity_button, ui.stash_label, ui.stash_names, ui.sell_button]
@@ -572,6 +666,8 @@ func _check_ui_layout(ui: InventoryUi, inventory: Inventory) -> void:
 	parts.append_array(ui.sliders)
 	parts.append_array(_lab_buttons(ui))
 	parts.append(ui.voice_label)
+	parts.append_array(ui.safe_cells)
+	parts.append_array([ui.safe_label, ui.safe_button, ui.art_button] as Array[Control])
 	for window in WINDOWS:
 		root.size = window
 		await process_frame
@@ -582,12 +678,279 @@ func _check_ui_layout(ui: InventoryUi, inventory: Inventory) -> void:
 		clicks.clear()
 		_click(Vector2(window) - Vector2(2, 2))
 		check(clicks.is_empty(), "%s: the shade reaches the corner" % tag)
+	inventory.load_safe_pocket([] as Array[Dictionary])
 	inventory.set_satchel_tier(0)
 	check(ui.cells.size() == 8 and ui.grid.get_child_count() == 8, "a smaller satchel drops the spare cells")
 	ui.set_open(false)
 
 
+# The workshops
+
+func _check_stations() -> void:
+	var hub := Hub.new()
+	root.add_child(hub)
+	hub.setup(func(x: float, z: float) -> float: return 0.4 + 0.01 * x + 0.02 * z)
+	var stats := hub.get_stats()
+	check(stats == {"stations": 3, "art_version": "B", "v2_loaded": 3, "lights": 0}, "three stations, refined, unlit %s" % [stats])
+	var spots := {"tailor": Vector2(11.6, 9.2), "cauldron": Vector2(5.4, 11.8), "lectern": Vector2(8.6, 14.6)}
+	var middle := Vector2(8.0, 9.2)
+	for k in 3:
+		var id: String = Hub.STATIONS[k].id
+		var station := hub.stations[k]
+		var at := Vector2(station.position.x, station.position.z)
+		check(at.is_equal_approx(spots[id]) and is_equal_approx(station.position.y, 0.4 + 0.01 * at.x + 0.02 * at.y), "the %s stands on the ground at %s" % [id, at])
+		var front := Vector2(station.basis.z.x, station.basis.z.z)
+		check(front.dot((middle - at).normalized()) > 0.999, "and faces the middle")
+		var close := (middle - at).normalized() * 1.6 + at
+		var said: Dictionary = hub.step(DT, Vector3(close.x, station.position.y, close.y)).prompt
+		check(said == {"action": "hub", "station": id, "label": "[F] Open %s" % Hub.STATIONS[k].name, "detail": Hub.STATIONS[k].detail}, said.get("label", "no prompt"))
+		check(hub.is_blocked(at.x, at.y, 0.3) and not hub.is_blocked(close.x, close.y, 0.3), "it is solid, with room in front")
+	check(hub.step(DT, Vector3(10.0, 0.4, 12.0)).prompt.is_empty() and not hub.is_blocked(10.0, 12.0, 1.0), "the warp is clear of them all")
+	check(hub.get_nearest_station(Vector3(8.6, 0.6, 17.1)).station == "lectern", "2.5 m is in reach")
+	check(hub.get_nearest_station(Vector3(8.6, 0.6, 17.3)).is_empty(), "2.7 m is not")
+	check(hub.get_nearest_station(Vector3(8.6, 0.6, 17.3), 3.0).get("station") == "lectern", "unless asked for")
+	check(hub.get_nearest_station(Vector3(8.6, -3.0, 14.6)).is_empty(), "nor is another level")
+	var hearth: Vector3 = hub.step(DT, Vector3.ZERO).hearth_pos
+	check(hearth.distance_to(hub.stations[1].position) < 0.8 and hearth.y > hub.stations[1].position.y, "the hearth is heard from the cauldron")
+
+	var shown := func(versions: Array[Node3D]) -> bool: return versions.all(func(v: Node3D) -> bool: return v.is_visible_in_tree())
+	var hidden := func(versions: Array[Node3D]) -> bool: return versions.all(func(v: Node3D) -> bool: return not v.is_visible_in_tree())
+	check((hub.versions_a + hub.versions_b).all(func(v: Node3D) -> bool: return not v.find_children("*", "MeshInstance3D", true, false).is_empty()), "both versions are built")
+	check(shown.call(hub.versions_b) and hidden.call(hub.versions_a), "the refined ones show")
+	hub.set_art_version(false)
+	check(shown.call(hub.versions_a) and hidden.call(hub.versions_b) and hub.get_stats().art_version == "A", "set_art_version(false) swaps all three")
+	check(hub.is_blocked(11.6, 9.2, 0.3) and hub.get_stats().lights == 0, "still solid, still unlit")
+	hub.set_art_version(true)
+	check(shown.call(hub.versions_b) and hidden.call(hub.versions_a), "and back")
+	for moving: Dictionary in [hub._rings, hub._bubbles]:
+		var before := moving.keys().map(func(part: Node3D) -> Transform3D: return part.transform)
+		for i in 30:
+			hub.step(DT, Vector3.ZERO)
+		var after := moving.keys().map(func(part: Node3D) -> Transform3D: return part.transform)
+		check(moving.size() == 2 and range(2).all(func(k: int) -> bool: return not before[k].is_equal_approx(after[k]) \
+			and before[k].origin.distance_to(after[k].origin) < 0.05), "the %s in both versions, in place" % ("rings turn" if moving == hub._rings else "brews bob"))
+	hub.set_reveal(1.0)
+	check(hub._reveal_paints.all(func(paint: ShaderMaterial) -> bool: return paint.get_shader_parameter("reveal") == 1.0), "the reveal reaches them")
+	hub.set_reveal(0.0)
+	hub.queue_free()
+
+
+func _check_hub_ui() -> void:
+	var deals: Array[Array] = []
+	var inventory := Inventory.new()
+	var ledger := Economy.ExpeditionLedger.new(false)
+	var rep := Reputation.new()
+	var ui := HubUi.new()
+	root.add_child(ui)
+	sounds.clear()
+	ui.ui_sound.connect(func(event_name: String) -> void: sounds.append(event_name))
+	ui.on_transaction_fn = func(kind: String, result: Dictionary) -> void: deals.append([kind, result])
+	ui.setup(ledger, inventory, rep)
+	check(ui.name == &"CozyHubUi" and not ui.is_open(), "CozyHubUi, closed to begin with")
+	clicks.clear()
+	_click(Vector2(root.size) * 0.5)
+	check(clicks.size() == 1, "closed, it takes no clicks")
+	ui.open_station("nowhere")
+	check(not ui.is_open(), "there is no such station")
+	for id: String in HubUi.TABS:
+		ui.open_station(id)
+		check(ui.is_open() and ui.pages.keys().filter(func(page: String) -> bool: return ui.pages[page].visible) == [id], "it opens at the %s" % id)
+		ui.close()
+	check(not ui.is_open() and sounds.has("inv_open") and sounds.has("inv_close"), "and closes, both heard")
+	ui.open_station("tailor")
+	await process_frame
+	for id: String in ["lectern", "cauldron", "tailor"]:
+		_click(ui.tab_buttons[id].get_global_rect().get_center())
+		check(ui.station == id and ui.pages[id].visible and ui.tab_buttons[id].button_pressed, "a click turns to the %s" % id)
+		await process_frame
+	clicks.clear()
+	_click(Vector2(3, 3))
+	check(clicks.is_empty(), "open, no click reaches the world")
+
+	await _check_tailor(ui, ledger, inventory, rep, deals)
+	await _check_cauldron(ui, ledger, inventory, deals)
+	await _check_lectern(ui, ledger, inventory, rep, deals)
+	check(sounds.all(func(event_name: String) -> bool: return Audio.UI_EVENTS.has(event_name)), "every sound asked for exists")
+	ui.set_reveal(1.0)
+	check(ui._card_box.border_color.is_equal_approx(CozyHud.EMERALD), "reveal turns the frame to emerald")
+	ui.set_reveal(0.0)
+	await _check_hub_layout(ui)
+	ui.setup(ledger, inventory, null)
+	check(ui.rank_label.text == "Outsider" and not ui.turn_in("frag_miststone").ok and not ui.pay_fine().ok, "without a reputation it still opens")
+	_click(ui.close_button.get_global_rect().get_center())
+	check(not ui.is_open(), "the close button closes it")
+	ui.queue_free()
+	await process_frame
+
+
+func _check_tailor(ui: HubUi, ledger: RefCounted, inventory: Inventory, rep: Reputation, deals: Array[Array]) -> void:
+	check(ui.gold_label.text == "0 g" and ui.standing_label.text == "Outsider · 0" and ui.discount_label.text == "0%", "no gold, no standing, no discount")
+	for tier: int in [2, 3]:
+		var satchel: Dictionary = Economy.SATCHELS[tier]
+		var offer: HubUi.Offer = ui.pack_offers[tier]
+		check(offer.title.text == satchel.name and offer.note.text == "Tier %d · %d slots · %.1f kg · %d safe slots" % [tier, satchel.slots, satchel.weight, satchel.safe_slots], offer.note.text)
+	check(_pills(ui.pack_offers[2]) == ["280 g", "Verdant 0/2", "Silverleaf Herb 0/2"], "tier 2 costs %s" % [_pills(ui.pack_offers[2])])
+	check(ui.pack_offers[2].button.disabled and ui.pack_offers[3].button.text == "Locked", "too dear, and tier 3 comes after tier 2")
+	check(ui.provision_offers.keys() == Progression.SHOP_STOCK.keys() and ui.provision_offers.values().all(func(offer: HubUi.Offer) -> bool: return offer.button.disabled), "all four provisions, none affordable")
+	check(ui.provision_offers.scroll_astral_recall.button.text == "Needs Seeker", "the scroll needs a rank")
+	check(not ui.buy("moss_tonic").ok and deals.is_empty() and ui.status_label.text == "Not enough banked gold.", "a refusal says why, and tells nobody")
+
+	ledger.stash = {"pilgrim_bell": 3}
+	var worth: int = ledger.stash_value()
+	ui.refresh()
+	check(ui.stash_label.text == "3 items · %d g" % worth, "the stash: " + ui.stash_label.text)
+	_click(ui.sell_button.get_global_rect().get_center())
+	check(ledger.gold == worth and ledger.stash.is_empty() and ui.sell_button.disabled and ui.gold_label.text == "%d g" % worth, "is sold")
+	check(deals.size() == 1 and deals[0][0] == "sell" and deals[0][1].ok and deals[0][1].earned == worth, "and the game is told")
+
+	ledger.gold = 1000
+	rep.standing = 250
+	ui.refresh()
+	check(ui.standing_label.text == "Acolyte · 250" and ui.discount_label.text == "15%", "an Acolyte gets 15% off")
+	var price: int = Progression.quote_provision("mana_phial", ledger, inventory, rep).gold_cost
+	check(price < 55 and _pills(ui.provision_offers.mana_phial) == ["%d g" % price], "a phial is %d g instead of 55" % price)
+	await process_frame
+	_click(ui.provision_offers.mana_phial.button.get_global_rect().get_center())
+	check(ledger.gold == 1000 - price and _carried(inventory).has("mana_phial") and deals[-1][0] == "buy" and deals[-1][1].item_id == "mana_phial", ui.status_label.text)
+	inventory.add_item("silverleaf_herb", 2)
+	ledger.stash = {"frag_verdant_shard": 2}
+	ui.refresh()
+	check(_pills(ui.pack_offers[2]).slice(1) == ["Verdant 2/2", "Silverleaf Herb 2/2"], "stash and satchel both count")
+	await process_frame
+	_click(ui.pack_offers[2].button.get_global_rect().get_center())
+	check(ledger.satchel_tier == 2 and inventory.max_slots == 12 and deals[-1][0] == "upgrade_pack" and deals[-1][1].tier == 2, ui.status_label.text)
+	check(ui.pack_offers[2].button.text == "Equipped" and ui.pack_offers[2].button.disabled and not ui.pack_offers[2].costs.visible, "it is equipped")
+	check(ui.pack_offers[3].button.text == "Upgrade" and ui.pack_offers[3].button.disabled, "the next is unlocked, but wants materials")
+
+
+func _check_cauldron(ui: HubUi, ledger: RefCounted, inventory: Inventory, deals: Array[Array]) -> void:
+	ui.open_station("cauldron")
+	check(ui.recipe_offers.keys() == Progression.CRAFT_RECIPES.keys(), "all five recipes")
+	check(range(5).all(func(k: int) -> bool: return ui.recipe_offers.values()[k].note.text.begins_with(Progression.CRAFT_RECIPES.values()[k].summary)), "each says what it does")
+	inventory.clear()
+	ledger.stash = {"silverleaf_herb": 1}
+	inventory.add_item("silverleaf_herb", 1)
+	ui.refresh()
+	var salve: HubUi.Offer = ui.recipe_offers.greater_salve
+	check(_pills(salve).slice(1) == ["Silverleaf Herb 2/2", "Moonveil Mushroom 0/1"] and salve.button.disabled, "a salve needs %s" % [_pills(salve)])
+	inventory.add_item("moonveil_shroom", 1)
+	check(not salve.button.disabled and _pills(salve)[2] == "Moonveil Mushroom 1/1", "the satchel's changes show at once")
+	await process_frame
+	_click(salve.button.get_global_rect().get_center())
+	check(_carried(inventory).has("greater_salve") and not _carried(inventory).has("moonveil_shroom") and ledger.stash.get("silverleaf_herb", 0) == 0, ui.status_label.text)
+	check(deals[-1][0] == "craft_brew" and deals[-1][1].item_id == "greater_salve" and salve.button.disabled, "one is brewed, and the game is told")
+
+
+func _check_lectern(ui: HubUi, ledger: RefCounted, inventory: Inventory, rep: Reputation, deals: Array[Array]) -> void:
+	inventory.clear()
+	ledger.stash = {}
+	ledger.gold = 5000
+	rep.standing = 0
+	ui.open_station("lectern")
+	check(ui.spell_offers.keys() == ["phase_blink", "aether_snare", "starlight_nova"] and ui.focus_offers.keys() == [1, 2, 3], "three spells, three focuses")
+	check(ui.spell_offers.aether_snare.button.text == "Needs Seeker" and ui.spell_offers.starlight_nova.button.text == "Needs Acolyte", "two spells need a rank")
+	check(ui.focus_offers[2].button.text == "Locked" and ui.focus_offers[1].button.disabled, "the focuses come in order")
+	ledger.stash = {"frag_aetherite": 4}
+	ui.refresh()
+	await process_frame
+	_click(ui.spell_offers.phase_blink.button.get_global_rect().get_center())
+	check(ledger.unlocked_spells.has("phase_blink") and deals[-1][0] == "unlock_spell" and deals[-1][1].spell_id == "phase_blink", ui.status_label.text)
+	check(ui.spell_offers.phase_blink.button.text == "Known" and ui.spell_offers.phase_blink.button.disabled, "and is known")
+	await process_frame
+	_click(ui.focus_offers[1].button.get_global_rect().get_center())
+	check(ledger.staff_focus_tier == 1 and deals[-1][0] == "staff_focus" and deals[-1][1].tier == 1, ui.status_label.text)
+	check(ui.focus_offers[1].button.text == "Equipped" and ui.focus_offers[2].button.text == "Attune", "it is equipped, the next unlocked")
+
+	check(ui.rank_label.text == "Outsider" and ui.standing_bar.amount.text == "0 / 100" and ui.standing_bar.ratio == 0.0, "standing " + ui.standing_bar.amount.text)
+	check(ui.no_relics_label.visible and ui.relic_rows.keys() == Reputation.RELIC_STANDING.keys() and _held_relics(ui).is_empty(), "no relics to return")
+	check(not ui.wanted_badge.visible and not ui.fine_button.visible, "nothing to atone for")
+	ledger.stash = {"frag_aetherite": 1}
+	inventory.add_item("frag_miststone", 2)
+	inventory.add_item("oracle_codex_folio", 1)
+	check(_held_relics(ui) == ["frag_miststone", "frag_aetherite", "oracle_codex_folio"] and not ui.no_relics_label.visible, "relics in stash and satchel are listed")
+	await process_frame
+	await process_frame
+	_click(ui.relic_buttons.frag_aetherite.get_global_rect().get_center())
+	check(rep.standing == 60 and ledger.stash.is_empty() and deals[-1][0] == "turn_in" and deals[-1][1].standing_gain == 60, ui.status_label.text)
+	check(ui.standing_bar.amount.text == "60 / 100" and is_equal_approx(ui.standing_bar.ratio, 0.6) and not ui.relic_rows.frag_aetherite.visible, "the bar follows")
+
+	rep.record_witnessed_theft(300)
+	ui.refresh()
+	var fine: int = rep.get_rank().bounty_gold
+	check(ui.wanted_badge.visible and ui.fine_button.visible and ui.fine_button.text == "Pay Restitution Fine · %d g" % fine, ui.fine_button.text)
+	ledger.gold = fine - 1
+	ui.refresh()
+	check(ui.fine_button.disabled and not ui.pay_fine().ok and rep.get_rank().wanted, "one gold short is not enough")
+	ledger.gold = fine + 10
+	ui.refresh()
+	await process_frame
+	await process_frame
+	_click(ui.fine_button.get_global_rect().get_center())
+	check(ledger.gold == 10 and not rep.get_rank().wanted and not ui.fine_button.visible and deals[-1][0] == "pay_fine" and deals[-1][1].cost == fine, ui.status_label.text)
+	rep.record_witnessed_theft(300)
+	ui.refresh()
+	var pardon := ui.turn_in("oracle_codex_folio")
+	check(pardon.cleared_wanted and not ui.wanted_badge.visible and "pardoned" in ui.status_label.text, "or a great relic buys a pardon")
+	check(deals.all(func(deal: Array) -> bool: return deal[1].ok), "only what went through was reported")
+
+
+## Nothing sticks out, overlaps or is cut off, on any tab, in any window, rich or poor.
+func _check_hub_layout(ui: HubUi) -> void:
+	var poor := [Economy.ExpeditionLedger.new(false), Inventory.new(), Reputation.new()]
+	var wanted := [Economy.ExpeditionLedger.new(false), Inventory.new(3), Reputation.new()]
+	wanted[0].gold = 1234567
+	wanted[0].satchel_tier = 3
+	for id: String in Economy.ITEMS:
+		wanted[0].stash[id] = 48
+	wanted[2].standing = 480
+	wanted[2].record_guard_assault(true)
+	var master := [Economy.ExpeditionLedger.new(false), Inventory.new(3), Reputation.new()]
+	master[0].satchel_tier = 3
+	master[0].staff_focus_tier = 3
+	master[0].unlocked_spells.assign(Progression.SPELL_UNLOCKS.keys())
+	master[2].standing = 900
+	var states := {"poor": poor, "wanted": wanted, "a master": master}
+	for state: String in states:
+		ui.setup.callv(states[state])
+		for id: String in HubUi.TABS:
+			ui.open_station(id)
+			for window in WINDOWS:
+				root.size = window
+				await process_frame
+				await process_frame
+				var fits := _inside([ui.card] as Array[Control], window) and _card_holds(ui) and _apart(_leaves(ui.card))
+				check(fits and _cut_off(ui.card).is_empty(), "%s at the %s, %dx%d: all fits %s" % [state, id, window.x, window.y, _cut_off(ui.card)])
+		check(_unreadable(ui).is_empty(), "every character is in the font %s" % [_unreadable(ui)])
+	check(_held_relics(ui).is_empty() and ui.rank_label.text == "Trusted" and ui.pack_offers[2].button.text == "Outgrown", "a master has it all")
+	clicks.clear()
+	_click(Vector2(root.size) - Vector2(2, 2))
+	check(clicks.is_empty(), "the shade reaches the corner")
+
+
+func _pills(offer: HubUi.Offer) -> Array:
+	return offer.costs.get_children().map(func(pill: Label) -> String: return pill.text)
+
+
+func _held_relics(ui: HubUi) -> Array:
+	return ui.relic_rows.keys().filter(func(id: String) -> bool: return ui.relic_rows[id].visible)
+
+
 # Helpers
+
+## Every label and button that shows, those within a meter apart: they lie on its bar.
+func _leaves(from: Node) -> Array:
+	return _labels(from).filter(func(part: Control) -> bool:
+		return part.is_visible_in_tree() and not part.get_parent() is CozyHud.Meter)
+
+
+## Single lines with too little room for their text.
+func _cut_off(from: Node) -> Array:
+	return _leaves(from).filter(func(part: Control) -> bool:
+		if not part is Label or part.autowrap_mode != TextServer.AUTOWRAP_OFF:
+			return false
+		var wide := part.get_theme_font("font").get_string_size(part.text, HORIZONTAL_ALIGNMENT_LEFT, -1, part.get_theme_font_size("font_size")).x
+		return wide > part.size.x + 0.5).map(func(part: Label) -> String: return part.text)
+
 
 func _click(spot: Vector2) -> void:
 	for pressed: bool in [true, false]:
@@ -630,13 +993,13 @@ func _apart(parts: Array) -> bool:
 
 
 ## True if the card has kept its size and all that shows lies within it.
-func _card_holds(ui: InventoryUi) -> bool:
-	var inner := ui.card.get_global_rect().grow(-8.0)
+func _card_holds(ui: CanvasLayer) -> bool:
+	var inner: Rect2 = ui.card.get_global_rect().grow(-8.0)
 	for part: Control in ui.card.find_children("*", "Control", true, false):
 		if part.is_visible_in_tree() and not inner.encloses(part.get_global_rect()):
 			print("      %s %s sticks out of %s" % [part, part.get_global_rect(), inner])
 			return false
-	return ui.card.size == InventoryUi.CARD_SIZE
+	return ui.card.size == ui.CARD_SIZE
 
 
 func _labels(from: Node) -> Array:

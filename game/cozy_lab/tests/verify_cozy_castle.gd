@@ -118,6 +118,12 @@ func _run() -> void:
 	_check_theft()
 	_check_bolt()
 	_check_pursuit()
+	_check_stealth()
+	_check_trusted()
+	_check_wanted()
+	_check_spells()
+	_check_melee()
+	_check_refined()
 
 	guards.free()
 	castle.free()
@@ -145,9 +151,14 @@ func _check_build() -> void:
 		check(castle.is_part_shown("Floor%d" % i), "floor %d stands" % i)
 	var bounds := _bounds(castle)
 	note("bounds %v to %v" % [bounds.position, bounds.end])
-	check(absf(bounds.end.y - 19.5) < 0.1, "the spire tops out at 19.5 m (%.2f)" % bounds.end.y)
-	check(bounds.position.x > 6.9 and bounds.end.x < 29.1 and bounds.end.z < -10.8 and bounds.position.z > -33.8,
-			"everything stays on the pad")
+	if castle.get_art_version():
+		check(bounds.end.y >= 19.5 and bounds.end.y <= 22.6, "the mountainside spire tops out near 22 m (%.2f)" % bounds.end.y)
+		check(bounds.position.x > 4.0 and bounds.end.x < 31.5 and bounds.end.z < -8.5 and bounds.position.z > -34.0,
+				"mountainside envelope stays on the spur")
+	else:
+		check(absf(bounds.end.y - 19.5) < 0.1, "the spire tops out at 19.5 m (%.2f)" % bounds.end.y)
+		check(bounds.position.x > 6.9 and bounds.end.x < 29.1 and bounds.end.z < -10.8 and bounds.position.z > -33.8,
+				"everything stays on the pad")
 	var lights := castle.find_children("*", "Light3D", true, false).size() + guards.find_children("*", "Light3D", true, false).size()
 	check(lights <= 4, "no more than 4 dynamic lights (%d)" % lights)
 	var bad: Array[String] = []
@@ -600,6 +611,265 @@ func _check_pursuit() -> void:
 	_calm()
 
 
+func _check_stealth() -> void:
+	title("Theft unseen")
+	_calm()
+	var post: Vector3 = guards.get_stats().positions[1]
+	check(guards.report_theft(post + Vector3(14.5, 0, 0), 1, "a gold cup") == 0 and not guards.was_last_theft_witnessed(), "with no warden within 14 m nobody notices")
+	check(alerts.is_empty() and not guards.is_faction_hostile() and guards.get_stats().hostile == 0, "nobody is told, nobody turns")
+	check(guards.get_stats().thefts == 1, "though it is on record")
+	check((guards.report_theft(post, 0) > 0) == guards.was_last_theft_witnessed(), "the answer and the record agree")
+	_calm()
+	check(guards.report_theft(post + Vector3(13.5, 0, 0), 1) >= 1 and guards.was_last_theft_witnessed(), "13.5 m from one it is seen")
+	check(guards.is_faction_hostile() and _count_told("hostile") == 1, "and answered")
+	_calm()
+	check(not guards.was_last_theft_witnessed(), "reset() forgets it")
+	var warden: Guards.Warden = guards._wardens[1]
+	guards.apply_melee_hit(warden, 9, Vector3.ZERO)
+	check(guards.report_theft(warden.position, 1) == 0 and not guards.was_last_theft_witnessed(), "the fallen see nothing")
+	_calm()
+
+
+func _check_trusted() -> void:
+	title("A trusted visitor in the vault")
+	_calm()
+	guards.set_reputation_state(false, true)
+	var vault := Vector3(12.0, 10.4, -23.0)
+	_live(20.0, vault, 3)
+	check(_count_told("warn") == 0 and guards.get_stats().warnings == 0 and not sounds.has("guard_halt"), "20 s in the vault and no warning")
+	check(_count_told("greet") >= 1 and _count_told("greet") == alerts.size() and alerts.all(func(alert: Dictionary) -> bool:
+		return alert.text in Guards.WELCOMES), "only a welcome (%d)" % alerts.size())
+	check(_count_in("NEUTRAL_PATROL") == 5 and guards.get_stats().swings == 0 and hits.is_empty() and not guards.is_faction_hostile(), "all five stay calm")
+	_calm()
+	_live(5.0, vault, 3)
+	check(_count_told("warn") == 0, "trust outlasts reset()")
+	check(guards.check_bolt_hit(guards.get_stats().positions[3] + Vector3.UP).provoked and guards.is_faction_hostile(), "but it has its limits")
+	guards.set_reputation_state(false, false)
+	_calm()
+	_live(5.0, vault, 3)
+	check(_count_told("warn") == 1, "without it the vault is sealed again")
+	_calm()
+
+
+func _check_wanted() -> void:
+	title("A wanted wizard")
+	_calm()
+	guards.set_reputation_state(true, false)
+	var post: Vector3 = guards.get_stats().positions[1]
+	_live(TICK, post + Vector3(12.3, 0, 0), 1)
+	check(_state(1) == "NEUTRAL_PATROL" and not guards.is_faction_hostile(), "12.3 m off they are not known")
+	_live(TICK, post + Vector3(11.7, 4.2, 0), 2)
+	check(_state(1) == "NEUTRAL_PATROL", "nor on another floor")
+	_calm()
+	_live(TICK, post + Vector3(11.7, 0, 0), 1)
+	check(_state(1) == "HOSTILE_CHASE" and guards.is_faction_hostile() and _count_told("hostile") == 1, "11.7 m off they are, and told so once")
+	var wait := 0.0
+	while hits.is_empty() and wait < 15.0:
+		_live(TICK, Vector3(15.0, 2.0, -16.0), 1)
+		wait += TICK
+	check(not hits.is_empty() and _count_told("greet") == 0, "and attacked, without a greeting (%.1f s)" % wait)
+	_calm()
+	_live(TICK, post + Vector3(4, 0, 0), 1)
+	check(_state(1) == "HOSTILE_CHASE" and guards.get_stats().wanted, "reset() is no pardon")
+	guards.set_reputation_state(false, false)
+	check(not guards.is_faction_hostile() and guards.get_stats().hostile == 0 and _count_in("NEUTRAL_PATROL") == 5, "paying the fine is")
+	hits.clear()
+	_live(10.0, Vector3(15.0, 2.0, -16.0), 1)
+	check(hits.is_empty() and _count_in("NEUTRAL_PATROL") == 5, "and it holds")
+
+	_calm()
+	guards.set_reputation_state(true, true)
+	_live(3.0, Vector3(12.0, 10.4, -23.0), 3)
+	check(_state(3) != "NEUTRAL_PATROL" and guards.is_faction_hostile() and _count_told("warn") == 0 and _count_told("greet") == 0,
+		"wanted counts for more than trusted")
+	guards.set_reputation_state(false, true)
+	_live(3.0, Vector3(12.0, 10.4, -23.0), 3)
+	check(_count_in("NEUTRAL_PATROL") == 5 and _count_told("warn") == 0, "and once cleared the trust is back")
+	guards.set_reputation_state(false, false)
+	_calm()
+
+
+func _check_spells() -> void:
+	title("Snare and nova")
+	_calm()
+	var warden: Guards.Warden = guards._wardens[1]
+	var post := warden.position
+	check(guards.apply_snare(post + Vector3(0, 4.2, 0), 3.0, 1.0) == 0 and guards.apply_nova(post + Vector3(0, 4.2, 0), 3.0, 1, 2.0) == 0, "a floor between keeps a warden safe")
+	var behind := _stand_off(warden, 3.0, 8.0, false)
+	check(behind != Vector3.INF and guards.apply_snare(behind, 9.0, 1.0) == 0 and guards.apply_nova(behind, 9.0, 1, 2.0) == 0, "and so does a wall")
+	check(warden.hp == 3 and warden.snared == 0.0 and not guards.is_faction_hostile(), "with no harm and no grudge")
+
+	check(guards.apply_snare(post + Vector3(0.5, 0, 0), 2.0, 0.5) == 1 and guards.get_stats().snared == 1, "a snare holds one")
+	_live(0.4, Vector3(0, 2, 20), 0)
+	check(not guards.is_faction_hostile() and alerts.is_empty() and warden.hp == 3, "and offends nobody")
+	check(warden.worn.skin.all(func(part: MeshInstance3D) -> bool: return part.material_overlay == guards._paints.snare), "it shows")
+	_live(0.2, Vector3(0, 2, 20), 0)
+	check(warden.snared == 0.0 and warden.worn.skin.all(func(part: MeshInstance3D) -> bool: return part.material_overlay == null), "until it wears off")
+
+	_calm()
+	var player := _stand_off(warden, 5.0, 8.0, true)
+	guards.check_bolt_hit(warden.position + Vector3.UP)
+	var free := _fastest(warden, 0.3, player)
+	guards.apply_snare(warden.position, 1.0, 1.0)
+	var slow := _fastest(warden, 0.9, player)
+	check(absf(free - 2.6) < 0.05 and absf(slow / free - 0.15) < 0.02, "on the chase it is down to 15 %% (%.2f of %.2f m/s)" % [slow, free])
+	_live(0.15, player, 1)
+	check(_fastest(warden, 0.2, player) > 0.9 * free, "and then up again")
+
+	_calm()
+	var from := player + (post - player).normalized() * (player.distance_to(post) - 1.0)
+	check(guards.apply_nova(from, 1.5, 1, 1.0) == 1 and warden.hp == 2, "a nova hits for 1")
+	check(guards.is_faction_hostile() and _state(1) == "HOSTILE_CHASE" and _count_told("hostile") == 1, "and turns the warden like a bolt")
+	var wrong: Array[String] = []
+	var moved := 0.0
+	for i in 5:
+		for k in 8:
+			_calm()
+			var one: Guards.Warden = guards._wardens[i]
+			var stood := one.position
+			var out := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 8)
+			guards.apply_nova(stood - out * 0.3, 1.0, 1, 3.0)
+			var t := 0.0
+			while one.shoved != Vector2.ZERO and t < 1.0:
+				_live(TICK, Vector3(0, 2, 60), 0)
+				t += TICK
+			moved = maxf(moved, (one.position - stood).dot(out))
+			if one.hp != one.max_hp - 1 or one.shoved != Vector2.ZERO or (one.position - stood).dot(out) > 3.01 \
+					or (i > 0 and (castle.is_blocked_at(one.position.x, one.position.z, BODY, one.position.y) or absf(one.position.y - stood.y) > 0.05)):
+				wrong.append("%s pushed %s ends at %s" % [one.title, out, one.position])
+	check(moved > 2.9, "it throws them outward (%.2f m)" % moved)
+	check_none(wrong, "never into a wall or off their floor")
+	_calm()
+	check(guards.apply_nova(warden.position + Vector3(0.1, 0, 0), 1.0, 3, 1.0) == 1 and _state(1) == "DEFEATED" and guards.get_stats().seals == 1, "a nova of 3 fells one")
+	check(guards.apply_nova(warden.position, 1.0, 1, 1.0) == 0 and guards.apply_snare(warden.position, 1.0, 1.0) == 0, "and the fallen are left alone")
+	_calm()
+
+
+func _check_melee() -> void:
+	title("The butt of the staff")
+	_calm()
+	var warden: Guards.Warden = guards._wardens[1]
+	var targets := guards.get_melee_targets()
+	check(targets.size() == 5 and targets.all(func(target: Dictionary) -> bool:
+		return target.ref in guards._wardens and target.pos == target.ref.position and target.radius == Guards.HIT_R and target.hittable), "five targets")
+	var blow := guards.apply_melee_hit(warden, 1, Vector3.ZERO)
+	check(blow.hit and blow.provoked and not blow.interrupted and not blow.defeated, "a blow provokes %s" % blow)
+	check(guards.is_faction_hostile() and _state(1) == "HOSTILE_CHASE" and warden.hp == 2, "like a bolt")
+
+	var player := _stand_off(warden, 1.5, 1.9, true)
+	var wait := 0.0
+	while _state(1) != "TELEGRAPH" and wait < 5.0:
+		_live(TICK, player, 1)
+		wait += TICK
+	_live(0.3, player, 1)
+	var from := warden.position
+	var out := Vector3(from.x - player.x, 0, from.z - player.z).normalized()
+	blow = guards.apply_melee_hit(warden, 1, out * 2.4)
+	check(blow.hit and blow.interrupted and not blow.provoked and _state(1) == "HOSTILE_CHASE", "one in time breaks the swing %s" % blow)
+	_live(0.25, player, 1)
+	check(hits.is_empty() and guards.get_stats().swings == 0, "which never lands")
+	check((warden.position - from).dot(out) > 0.5 and not castle.is_blocked_at(warden.position.x, warden.position.z, BODY, warden.position.y),
+		"and pushes the warden back (%.2f m)" % (warden.position - from).dot(out))
+	blow = guards.apply_melee_hit(warden, 1, out)
+	check(blow.defeated and _state(1) == "DEFEATED" and guards.get_stats().seals == 1, "the third fells it")
+	check(guards.get_melee_targets().filter(func(target: Dictionary) -> bool: return target.hittable).size() == 4, "four targets left")
+	var gone: Variant = Guards.Warden.new()
+	gone.free()
+	for nobody: Variant in [null, gone, warden]:
+		blow = guards.apply_melee_hit(nobody, 1, Vector3.RIGHT)
+		check(not blow.hit and not blow.provoked and not blow.defeated and not blow.interrupted, "a blow at nobody is nothing")
+	_calm()
+
+
+func _check_refined() -> void:
+	title("The sculpted wardens")
+	_calm()
+	check(guards.get_stats().art_version == "A" and guards._wardens.all(func(warden: Guards.Warden) -> bool: return warden.refined == null), "the first look, and no other loaded yet")
+	guards.set_art_version(true)
+	check(guards.get_stats().art_version == "B" and guards._wardens.all(_wears_one.bind(true)), "all five wear the other")
+	var tall := _bounds(guards._wardens[1].refined.root).size.y
+	check(tall > 1.7 and tall < 2.6, "at the right size (%.2f m)" % tall)
+	check(guards._wardens.all(func(warden: Guards.Warden) -> bool:
+		var slit := warden.refined.root.find_child("VisorGlow", true, false) as MeshInstance3D
+		var up := (slit.global_transform * slit.get_aabb()).get_center().y - warden.position.y
+		return slit.material_override == warden.visor and up > 1.4 and up < 1.9), "with a visor of their own, where the eyes are")
+	_live(1.0, Vector3(0, 2, 20), 0)
+	for i: int in [1, 3]:
+		var want: Color = Guards.ELITE_CALM if guards._wardens[i].elite else Guards.CALM
+		check(_hue_gap(guards._wardens[i].visor.albedo_color, want) < 0.03, "%s: a calm glow" % guards._wardens[i].title)
+	guards.set_reveal(1.0)
+	var armour := (guards._wardens[1].refined.head as MeshInstance3D).get_active_material(0) as StandardMaterial3D
+	check(armour in guards._revealed and guards._revealed.all(func(paint: StandardMaterial3D) -> bool: return is_equal_approx(paint.emission_energy_multiplier, 0.22)), "the reveal reaches their armour")
+	guards.set_reveal(0.0)
+	check(guards._revealed.all(func(paint: StandardMaterial3D) -> bool: return paint.emission_energy_multiplier == 0.0), "and lets go")
+	check(guards.find_children("*", "Light3D", true, false).is_empty(), "no lights")
+
+	# The same fight with and without changing looks all the time.
+	var tracks: Array[Array] = []
+	for swaps: bool in [false, true]:
+		_calm()
+		var warden: Guards.Warden = guards._wardens[1]
+		var player := _stand_off(warden, 4.0, 7.0, true)
+		guards.check_bolt_hit(warden.position + Vector3.UP)
+		var track := []
+		var is_one := true
+		for i in 360:
+			if swaps and i % 7 == 0:
+				guards.set_art_version(i % 14 == 0)
+				is_one = is_one and guards._wardens.all(_wears_one.bind(i % 14 == 0))
+			if i == 30:
+				guards.apply_snare(warden.position, 1.0, 0.5)
+			_live(TICK, player, 1)
+			track.append([warden.position, warden.state, warden.yaw, warden.hp, hits.size()])
+		tracks.append(track)
+		check(not hits.is_empty() and is_one, "%s: the warden strikes" % ("changing looks" if swaps else "in one look"))
+		check(_hue_gap(warden.visor.albedo_color, Guards.FURY) < 0.03, "with a crimson glow")
+	check(tracks[0] == tracks[1], "and the look makes no difference to the fight")
+
+	guards.set_art_version(true)
+	guards.apply_melee_hit(guards._wardens[1], 9, Vector3.ZERO)
+	_live(2.0, Vector3(0, 2, 20), 0)
+	check(_state(1) == "DEFEATED" and guards.get_stats().seals == 1, "one falls in the second look")
+	_calm()
+	check(guards._wardens.all(_wears_one.bind(true)) and _count_in("NEUTRAL_PATROL") == 5, "reset() keeps the look")
+	guards.set_art_version(false)
+	check(guards.get_stats().art_version == "A" and guards._wardens.all(_wears_one.bind(false)), "and back to the first")
+
+
+## Shows the look asked for, and only that.
+func _wears_one(warden: Guards.Warden, use_v2: bool) -> bool:
+	return warden.refined != null and warden.plain.root.visible != use_v2 and warden.refined.root.visible == use_v2
+
+
+## How far apart two glows are, whatever their strength.
+func _hue_gap(one: Color, other: Color) -> float:
+	var a := Vector3(one.r, one.g, one.b).normalized()
+	return a.distance_to(Vector3(other.r, other.g, other.b).normalized())
+
+
+## Room to stand on the warden's floor, between `from` and `to` metres off, with or without a clear
+## view of it. INF when there is none.
+func _stand_off(warden: Guards.Warden, from: float, to: float, in_view: bool) -> Vector3:
+	var gap := from
+	while gap <= to:
+		for k in 24:
+			var spot := warden.position + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 24) * gap
+			if absf(ground(spot.x, spot.z, spot.y) - spot.y) < 0.05 and not castle.is_blocked_at(spot.x, spot.z, BODY, spot.y) \
+					and guards._sees(warden, spot) == in_view:
+				return spot
+		gap += 0.2
+	return Vector3.INF
+
+
+func _fastest(warden: Guards.Warden, seconds: float, player: Vector3) -> float:
+	var fastest := 0.0
+	for i in roundi(seconds / TICK):
+		var was := warden.at()
+		_live(TICK, player, 1)
+		fastest = maxf(fastest, was.distance_to(warden.at()) / TICK)
+	return fastest
+
+
 ## Wipes the slate, wardens and records both.
 func _calm() -> void:
 	guards.reset()
@@ -650,7 +920,7 @@ func ground(x: float, z: float, ref_y: float) -> float:
 func _bounds(node: Node3D) -> AABB:
 	var box := AABB()
 	for mesh: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
-		if not mesh.get_aabb().has_surface():
+		if not mesh.is_visible_in_tree() or not mesh.get_aabb().has_surface():
 			continue        # headless, the rows of books have no bounds
 		var here := mesh.global_transform * mesh.get_aabb()
 		box = here if box.size == Vector3.ZERO else box.merge(here)
