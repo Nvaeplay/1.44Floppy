@@ -5,8 +5,8 @@ import os
 import traceback
 from mathutils import Vector, Matrix, Euler
 
-OUT_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon"
-TEX_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\assets\textures"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__))
+TEX_DIR = os.path.abspath(os.path.join(OUT_DIR, "..", "..", "assets", "textures"))
 REPORT_PATH = os.path.join(OUT_DIR, "build_report.txt")
 GLB_PATH = os.path.join(OUT_DIR, "wizard.glb")
 

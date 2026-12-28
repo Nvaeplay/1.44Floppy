@@ -21,7 +21,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import tessellate_polygon
 
-ROOT = r"K:\Data\Code\Claude\1.44Floppy\game\province"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
 PANELS = os.path.join(MODELS, "previews")
 REPORT = os.path.join(ROOT, "tools", "blender", "citadel_bridge_report.txt")

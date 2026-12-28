@@ -1,6 +1,6 @@
 # 1.44 Floppy — Dependency-Aware Development Roadmap (Phases 6–8)
 
-> Built directly from [GAME_DESIGN_SPEC.md](file:///K:/Data/Code/Claude/1.44Floppy/docs/GAME_DESIGN_SPEC.md). Every phase builds strictly on verified, tested foundations with zero circular dependencies.
+> Built directly from [GAME_DESIGN_SPEC.md](file:///K:/Data/Code/Projects/1.44Floppy/docs/GAME_DESIGN_SPEC.md). Every phase builds strictly on verified, tested foundations with zero circular dependencies.
 
 ---
 

@@ -21,7 +21,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import tessellate_polygon
 
-ROOT = r"K:\Data\Code\Claude\1.44Floppy\game\province"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MODELS = os.path.join(ROOT, "assets", "models")
 PANELS = os.path.join(MODELS, "previews")
 TEXTURES = os.path.join(ROOT, "assets", "textures")

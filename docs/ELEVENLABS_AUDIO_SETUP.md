@@ -1,6 +1,6 @@
 # 1.44 Floppy — Secure ElevenLabs Audio Integration Guide
 
-> **Security Rule (Non-Negotiable):** NEVER store `ELEVENLABS_API_KEY` inside `K:\Data\Code\Claude\1.44Floppy\`, inside any `.gd`/`.py`/`.json` file, or inside any Proton Drive–synced folder (`Pictures`, `Videos`, `K:\Gallery`, `Proton Drive\`). Always keep credentials in Windows User Environment Variables or `%LOCALAPPDATA%\1.44Floppy\.env` on `C:`.
+> **Security Rule (Non-Negotiable):** NEVER store `ELEVENLABS_API_KEY` inside `K:\Data\Code\Projects\1.44Floppy\`, inside any `.gd`/`.py`/`.json` file, or inside any Proton Drive–synced folder (`Pictures`, `Videos`, `K:\Gallery`, `Proton Drive\`). Always keep credentials in Windows User Environment Variables or `%LOCALAPPDATA%\1.44Floppy\.env` on `C:`.
 
 ## 1. How to Securely Connect Your ElevenLabs Account
 
@@ -31,11 +31,11 @@ ELEVENLABS_API_KEY=<your-key>
 ## 3. Running Generation Once Your Key Is Set
 ```powershell
 # Preview prompts & estimated character/credit cost without calling the API:
-python K:\Data\Code\Claude\1.44Floppy\game\cozy_lab\tools\generate_elevenlabs_sfx.py --dry-run
+python K:\Data\Code\Projects\1.44Floppy\game\cozy_lab\tools\generate_elevenlabs_sfx.py --dry-run
 
 # Generate a single category first (e.g. crystal harvesting sequence):
-python K:\Data\Code\Claude\1.44Floppy\game\cozy_lab\tools\generate_elevenlabs_sfx.py --category crystal
+python K:\Data\Code\Projects\1.44Floppy\game\cozy_lab\tools\generate_elevenlabs_sfx.py --category crystal
 
 # Generate all missing manifest sounds:
-python K:\Data\Code\Claude\1.44Floppy\game\cozy_lab\tools\generate_elevenlabs_sfx.py
+python K:\Data\Code\Projects\1.44Floppy\game\cozy_lab\tools\generate_elevenlabs_sfx.py
 ```

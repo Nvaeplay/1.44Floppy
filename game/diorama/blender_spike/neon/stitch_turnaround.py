@@ -1,7 +1,7 @@
 import os
 from PIL import Image, ImageDraw, ImageFont
 
-OUT_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 PANELS = [
     ("view_back34.png",  "Back 3/4 Iso",    (0, 0)),
     ("view_front34.png", "Front 3/4 Iso",   (512, 0)),

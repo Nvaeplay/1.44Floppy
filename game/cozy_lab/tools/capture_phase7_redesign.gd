@@ -3,7 +3,7 @@ extends SceneTree
 ## and of the Monumental Citadel, from the bridge under it up to its overlook.
 ##
 ## Usage:
-##   godot --path K:\Data\Code\Claude\1.44Floppy\game --windowed --resolution 1280x720 \
+##   godot --path K:\Data\Code\Projects\1.44Floppy\game --windowed --resolution 1280x720 \
 ##         --script res://cozy_lab/tools/capture_phase7_redesign.gd
 ##
 ## Nothing is saved to the expedition profile. verify_cozy_lab.gd plays the same shots

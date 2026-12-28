@@ -1,6 +1,6 @@
 # 1.44 Floppy: Three Wizards vs. the Hacker Man — Development Roadmap
 
-> **Project Root:** `K:\Data\Code\Claude\1.44Floppy`  
+> **Project Root:** `K:\Data\Code\Projects\1.44Floppy`  
 > **Engine & Art Pipeline:** Godot 4.7.2 (`Forward Plus`, native 1080p-ready) + Blender 4.5.18 LTS headless (`bpy` → `.glb`)  
 > **Storage Target:** `20–22 GB` total install size (`30 GB` hard ceiling) across maps, assets, audio, gear, and future expansions  
 > **Preserved Baselines (Never Overwrite):**

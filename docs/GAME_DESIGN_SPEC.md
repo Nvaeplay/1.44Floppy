@@ -69,7 +69,7 @@
 ---
 
 ## 8. Audio & ElevenLabs Architecture
-- **Pipeline:** Pure local Python REST pipeline ([generate_elevenlabs_sfx.py](file:///K:/Data/Code/Claude/1.44Floppy/game/cozy_lab/tools/generate_elevenlabs_sfx.py) / [generate_elevenlabs_pilot.py](file:///K:/Data/Code/Claude/1.44Floppy/game/cozy_lab/tools/generate_elevenlabs_pilot.py)) — ElevenCreative MCP removed to prevent LLM quota bloat.
+- **Pipeline:** Pure local Python REST pipeline ([generate_elevenlabs_sfx.py](file:///K:/Data/Code/Projects/1.44Floppy/game/cozy_lab/tools/generate_elevenlabs_sfx.py) / [generate_elevenlabs_pilot.py](file:///K:/Data/Code/Projects/1.44Floppy/game/cozy_lab/tools/generate_elevenlabs_pilot.py)) — ElevenCreative MCP removed to prevent LLM quota bloat.
 - **Phase 6 Policy:** **0 ElevenLabs API credits spent during Phase 6** (new Sanctuary station / spell / snare / blink / burrow cues added cleanly to `audio_manifest.json` + crisp procedural synths).
 - **Phase 7 Audio Wave 2:** Dedicated ElevenLabs batch generation pass using the remaining `~128,751` Creator credits once Phase 6 mechanics are locked.
 

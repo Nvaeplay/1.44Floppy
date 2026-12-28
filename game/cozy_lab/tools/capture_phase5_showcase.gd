@@ -3,7 +3,7 @@ extends SceneTree
 ## the three floors of Oracle's Bastion and the goblins of the briar.
 ##
 ## Usage:
-##   godot --path K:\Data\Code\Claude\1.44Floppy\game --windowed --resolution 1280x720 \
+##   godot --path K:\Data\Code\Projects\1.44Floppy\game --windowed --resolution 1280x720 \
 ##         --script res://cozy_lab/tools/capture_phase5_showcase.gd
 ##
 ## Nothing is saved to the expedition profile. verify_cozy_lab.gd plays the same shots

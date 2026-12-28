@@ -1,4 +1,4 @@
-/goal Implement **Phase 6: Complete Progression Loop, Sanctuary Hub, Soul-Bound Safe Pocket, Expanded Magic, Persistent Oracle Reputation & Fair Thief Burrow Recovery** for *1.44 Floppy: Three Wizards vs. the Hacker Man* (`K:\Data\Code\Claude\1.44Floppy\game\cozy_lab\cozy_lab.tscn`), following `docs/GAME_DESIGN_SPEC.md` and `docs/PHASE6_ROADMAP.md`.
+/goal Implement **Phase 6: Complete Progression Loop, Sanctuary Hub, Soul-Bound Safe Pocket, Expanded Magic, Persistent Oracle Reputation & Fair Thief Burrow Recovery** for *1.44 Floppy: Three Wizards vs. the Hacker Man* (`K:\Data\Code\Projects\1.44Floppy\game\cozy_lab\cozy_lab.tscn`), following `docs/GAME_DESIGN_SPEC.md` and `docs/PHASE6_ROADMAP.md`.
 
 ## Architectural Constraints & Standing Rules
 - Create and work on feature branch `feat/phase6-progression-loop` off the verified Phase 5 branch/commit (never modify `build/floppy.exe`, `src/`, `tools/`, `game/diorama/`, `game/province/`, `game/scenes/`, `game/rig_bench/`).

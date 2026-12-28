@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from PIL import Image
 
-OUT_DIR = Path(r"K:\Data\Code\Claude\1.44Floppy\game\diorama\assets\textures")
+OUT_DIR = Path(__file__).resolve().parents[1] / "assets" / "textures"
 RAW_DIR = Path(
     r"C:\Users\edbeltran\.t3\userdata\providers\antigravity"
     r"\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32"

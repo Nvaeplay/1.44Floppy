@@ -17,7 +17,7 @@ import traceback
 
 import numpy as np
 
-ROOT = r"K:\Data\Code\Claude\1.44Floppy\game\diorama"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_DIR = os.path.join(ROOT, "assets", "lookdev_v2")
 TEX_DIR = os.path.join(OUT_DIR, "textures")
 TOOL_DIR = os.path.join(ROOT, "tools", "blender_v2")

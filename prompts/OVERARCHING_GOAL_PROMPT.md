@@ -1,4 +1,4 @@
-/goal Build and iteratively polish a **fully functional, walkable, Bright Sands–layout dark-fantasy province map** (`game/province/province.tscn`) for *1.44 Floppy: Three Wizards vs. the Hacker Man* at `K:\Data\Code\Claude\1.44Floppy` by midnight tonight, following `docs/ROADMAP.md`, `docs/DEV_STATE.md`, and `docs/lookdev_v2/SOL_CONCEPT_DIRECTION.md`.
+/goal Build and iteratively polish a **fully functional, walkable, Bright Sands–layout dark-fantasy province map** (`game/province/province.tscn`) for *1.44 Floppy: Three Wizards vs. the Hacker Man* at `K:\Data\Code\Projects\1.44Floppy` by midnight tonight, following `docs/ROADMAP.md`, `docs/DEV_STATE.md`, and `docs/lookdev_v2/SOL_CONCEPT_DIRECTION.md`.
 
 ## Primary Midnight Objective: A Fully Functional Bright Sands–Layout Dark-Fantasy Map
 Prioritize delivering a complete, immersive, explorable **stylized painterly 3D dark-fantasy province** (`~640 m × 640 m`, ~3–4 minutes corner-to-corner traversal matching *Bright Sands*' scale and flow) dressed with our newer stylized-3D assets, ready to launch and explore immediately on GPU when I wake up:

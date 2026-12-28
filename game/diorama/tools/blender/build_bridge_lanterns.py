@@ -14,7 +14,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT = r"K:\Data\Code\Claude\1.44Floppy\game\diorama"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEX_DIR = os.path.join(ROOT, "assets", "textures")
 MODEL_DIR = os.path.join(ROOT, "assets", "models")
 PANEL_DIR = os.path.join(MODEL_DIR, "previews", "_pack_b_panels")

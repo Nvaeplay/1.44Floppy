@@ -8,8 +8,8 @@ import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-OUT_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\helium"
-TEX_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\assets\textures"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__))
+TEX_DIR = os.path.abspath(os.path.join(OUT_DIR, "..", "..", "assets", "textures"))
 REPORT_PATH = os.path.join(OUT_DIR, "build_report.txt")
 GLB_PATH = os.path.join(OUT_DIR, "wizard.glb")
 BLEND_PATH = os.path.join(OUT_DIR, "wizard.blend")

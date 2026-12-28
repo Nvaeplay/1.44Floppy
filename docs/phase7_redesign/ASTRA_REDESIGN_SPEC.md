@@ -1,7 +1,7 @@
 # Phase 7 Architectural & Spatial Redesign Spec (Astra 6.3 Lead)
 
-> **Visual Reference:** [ref_v04_castle.png](file:///K:/Data/Code/Claude/1.44Floppy/docs/phase7_redesign/ref_v04_castle.png) (user-approved `v0.4-extraction-loop` mountainside Citadel).
-> **Lead Asset Builder:** [build_v3.py](file:///K:/Data/Code/Claude/1.44Floppy/game/cozy_lab/tools/blender_v3/build_v3.py) (GPT-6.3 Astra, Blender 4.5 LTS).
+> **Visual Reference:** [ref_v04_castle.png](file:///K:/Data/Code/Projects/1.44Floppy/docs/phase7_redesign/ref_v04_castle.png) (user-approved `v0.4-extraction-loop` mountainside Citadel).
+> **Lead Asset Builder:** [build_v3.py](file:///K:/Data/Code/Projects/1.44Floppy/game/cozy_lab/tools/blender_v3/build_v3.py) (GPT-6.3 Astra, Blender 4.5 LTS).
 > **Asset Retention Policy:** 100% of Version A (`game/diorama/`, `game/province/`) and Version B (`game/cozy_lab/assets/models_v2/`) models remain untouched. All new monumental Phase 7 models live in `game/cozy_lab/assets/models_v3/`.
 
 ---
@@ -85,6 +85,6 @@ The old Sanctuary (`x = 4..16, z = 7..17`) jammed 3 workshops, 3 giant crystal c
 ---
 
 ## 5. Visual Proof Plates (`docs/phase7_redesign/`)
-- [01_citadel_exterior_vs_v04.png](file:///K:/Data/Code/Claude/1.44Floppy/docs/phase7_redesign/01_citadel_exterior_vs_v04.png) — Side-by-side comparison of `ref_v04_castle.png` vs. Astra's upscaled `3.5×` Mountainside Citadel (`hero.png`).
-- [02_cavern_to_interior_cutaway.png](file:///K:/Data/Code/Claude/1.44Floppy/docs/phase7_redesign/02_cavern_to_interior_cutaway.png) — 5-panel interior proof: Cavern Entrance, Grand Hall, Cathedral Library, Domed Oracle Sanctum & 3-Floor Cutaway.
-- [03_sanctuary_plaza_redesign.png](file:///K:/Data/Code/Claude/1.44Floppy/docs/phase7_redesign/03_sanctuary_plaza_redesign.png) — Overhead layout + eye-level view from the centralized Moonlit Compass Hearth looking straight across the Bridge up to the Colossal Citadel.
+- [01_citadel_exterior_vs_v04.png](file:///K:/Data/Code/Projects/1.44Floppy/docs/phase7_redesign/01_citadel_exterior_vs_v04.png) — Side-by-side comparison of `ref_v04_castle.png` vs. Astra's upscaled `3.5×` Mountainside Citadel (`hero.png`).
+- [02_cavern_to_interior_cutaway.png](file:///K:/Data/Code/Projects/1.44Floppy/docs/phase7_redesign/02_cavern_to_interior_cutaway.png) — 5-panel interior proof: Cavern Entrance, Grand Hall, Cathedral Library, Domed Oracle Sanctum & 3-Floor Cutaway.
+- [03_sanctuary_plaza_redesign.png](file:///K:/Data/Code/Projects/1.44Floppy/docs/phase7_redesign/03_sanctuary_plaza_redesign.png) — Overhead layout + eye-level view from the centralized Moonlit Compass Hearth looking straight across the Bridge up to the Colossal Citadel.

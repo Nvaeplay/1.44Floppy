@@ -4,7 +4,7 @@ extends SceneTree
 ## luminance value sheet.
 ##
 ## Usage:
-##   godot --path K:\Data\Code\Claude\1.44Floppy\game --windowed --resolution 1280x720 \
+##   godot --path K:\Data\Code\Projects\1.44Floppy\game --windowed --resolution 1280x720 \
 ##         --script res://province/tools/capture_beauty_slice.gd -- --tag baseline
 
 const Main := preload("res://province/scripts/province_main.gd")

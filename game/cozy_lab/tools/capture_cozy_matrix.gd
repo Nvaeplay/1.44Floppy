@@ -3,7 +3,7 @@ extends SceneTree
 ## ASCII modes, a 3x3 contact sheet and frame times.
 ##
 ## Usage:
-##   godot --path K:\Data\Code\Claude\1.44Floppy\game --windowed --resolution 1280x720 \
+##   godot --path K:\Data\Code\Projects\1.44Floppy\game --windowed --resolution 1280x720 \
 ##         --script res://cozy_lab/tools/capture_cozy_matrix.gd
 ##
 ## verify_cozy_lab.gd plays the same shots without a window and checks what is in frame.

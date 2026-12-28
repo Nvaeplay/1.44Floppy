@@ -3,7 +3,7 @@ extends SceneTree
 ## siphon, the satchel and an extraction, and a strip of the three side by side.
 ##
 ## Usage:
-##   godot --path K:\Data\Code\Claude\1.44Floppy\game --windowed --resolution 1280x720 \
+##   godot --path K:\Data\Code\Projects\1.44Floppy\game --windowed --resolution 1280x720 \
 ##         --script res://cozy_lab/tools/capture_extraction_showcase.gd
 ##
 ## Nothing is saved to the expedition profile. verify_cozy_lab.gd plays the same shots

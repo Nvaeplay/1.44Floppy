@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Follows the standing "Build on K:, run from C:" rule:
-      - Source & Git stay on K:\Data\Code\Claude\1.44Floppy
+      - Source & Git stay on K:\Data\Code\Projects\1.44Floppy
       - Runnable Godot project mirrors to %LOCALAPPDATA%\Programs\1.44Floppy\game
       - Writable runtime saves & .env stay separate under %LOCALAPPDATA%\1.44Floppy
 #>

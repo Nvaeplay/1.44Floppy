@@ -10,8 +10,8 @@ from mathutils import Vector, Matrix, Euler, Quaternion
 # ==============================================================================
 # Paths & Constants
 # ==============================================================================
-OUT_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\blender_spike\neon_high"
-TEX_DIR = r"K:\Data\Code\Claude\1.44Floppy\game\diorama\assets\textures"
+OUT_DIR = os.path.dirname(os.path.abspath(__file__))
+TEX_DIR = os.path.abspath(os.path.join(OUT_DIR, "..", "..", "assets", "textures"))
 
 TEX_CLOAK = os.path.join(TEX_DIR, "wizard_cloak.png")
 TEX_CRYSTAL = os.path.join(TEX_DIR, "crystal_facet.png")
