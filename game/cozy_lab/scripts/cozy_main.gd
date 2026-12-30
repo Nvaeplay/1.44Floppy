@@ -61,6 +61,9 @@ const LORE_HOLD := 0.35
 const LORE_GAP := 4.0
 ## A wizard this worn down looks like easy prey.
 const WEAK_HEALTH := 0.35
+## A satchel over this share of its weight limit slows the wizard to ENCUMBERED_PACE.
+const ENCUMBERED_AT := 0.80
+const ENCUMBERED_PACE := 0.85
 ## CozyGuards' names for what CozyAudio calls otherwise.
 const GUARD_SOUNDS := {"guard_halt": "halt", "telegraph": "aggro", "attack": "clash"}
 ## CozyHubUi's deals, for those that CozyAudio calls otherwise.
@@ -146,6 +149,7 @@ var _thrust_queued := false
 var _thrust_way := Vector3.ZERO     ## of a thrust that has yet to land
 var _grip := {}                     ## what the thrust has added to the staff in first person
 var _glimpse := 0.0                 ## how much longer a nova lays the circuit bare
+var _was_encumbered := false        ## when the overlay last looked
 
 @onready var world_view: SubViewportContainer = $WorldView
 @onready var world_viewport: SubViewport = $WorldView/WorldViewport
@@ -418,6 +422,7 @@ func step(dt: float, move_input := Vector2.ZERO, sprint := false, cursor_overrid
 		_thrust_queued = false
 		_thrust(aim)
 	var spell := _pay_for_spell(dt, aim) if cast_pressed or _cast_queued else {}
+	player.load_scale = get_encumbrance_speed_scale()
 	var shot := player.step_player(dt, way, breath.sprinting_allowed, aim, not spell.is_empty(), camera_rig.mode,
 		aim_hold or melee.is_thrusting())
 	if shot.fired:
@@ -829,6 +834,24 @@ func _sync_backpack() -> void:
 		inventory.total_weight() / inventory.max_weight))
 
 
+## How much of its speed the load leaves the wizard. The Safe Pocket weighs nothing.
+func get_encumbrance_speed_scale() -> float:
+	var is_encumbered := inventory.total_weight() > inventory.max_weight * ENCUMBERED_AT + Inventory.SLACK
+	return ENCUMBERED_PACE if is_encumbered else 1.0
+
+
+## Marks the satchel's line for as long as it slows the wizard, and says so once.
+func _show_encumbrance() -> void:
+	var is_encumbered := get_encumbrance_speed_scale() < 1.0
+	if is_encumbered:
+		hud.satchel_pill.text += " · Heavy"
+		hud.satchel_pill.add_theme_color_override("font_color", Hud.AMBER)
+		if not _was_encumbered:
+			hud.push_toast("Satchel Heavy", "Over %d%% weight: %d%% slower." % [roundi(ENCUMBERED_AT * 100.0),
+				roundi((1.0 - ENCUMBERED_PACE) * 100.0)], Hud.AMBER)
+	_was_encumbered = is_encumbered
+
+
 ## A thief's pick, which is never out of the Safe Pocket. {} when there is nothing to take, or
 ## when the wizard has made it out.
 func _lose_to_thief(_thief: Node3D) -> Dictionary:
@@ -848,9 +871,28 @@ func _take_back(item: Dictionary, pos: Vector3) -> void:
 		_warn_full()
 
 
+## Where something is from the wizard, as the live view shows it: the way the camera looks, or
+## in the diorama the way the wizard does.
+func _side_of(pos: Vector3) -> String:
+	var ahead := -camera_rig.active_camera().global_basis.z if _is_perspective() else player.facing
+	var way := pos - player.ground_pos
+	var turn := Vector2(ahead.x, ahead.z).angle_to(Vector2(way.x, way.z))
+	if absf(turn) <= PI * 0.25:
+		return "Ahead of you"
+	if absf(turn) >= PI * 0.75:
+		return "Behind you"
+	return "On your right" if turn > 0.0 else "On your left"
+
+
 ## _take_back() has told of what came back.
-func _on_creature_alert(kind: String, msg: String, _pos: Vector3) -> void:
+func _on_creature_alert(kind: String, msg: String, pos: Vector3) -> void:
 	match kind:
+		"thief_tug":
+			# Whoever has made it out has nothing to fear.
+			if not hud.summary_panel.visible:
+				hud.push_toast("Goblin tugging your satchel!", "%s! Dash, blink or thrust." % _side_of(pos), Hud.CRIMSON)
+				# At the pack, where the hand is, and so at the wizard's ear.
+				audio.play_creature_event("thief_rustle", "goblin", player.backpack_world_position())
 		"pickpocket":
 			hud.push_toast("Pickpocketed!", msg, Hud.CRIMSON)
 		"pickpocket_empty":
@@ -1310,6 +1352,7 @@ func _refresh_hud(dt: float) -> void:
 	hud.update_vitals(vitals.get_stats())
 	hud.update_satchel_badge(inventory.used_slots(), inventory.max_slots, inventory.total_weight(), inventory.max_weight,
 		inventory.total_value())
+	_show_encumbrance()
 	hud.update_standing(reputation.get_rank(), inventory.safe_pocket.size(), inventory.safe_pocket_capacity())
 	hud.step(dt)
 

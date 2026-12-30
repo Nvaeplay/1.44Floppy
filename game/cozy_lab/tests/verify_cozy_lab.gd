@@ -127,6 +127,8 @@ func _run() -> void:
 	_theft()
 	_foraging()
 	_pickpocket()
+	_tug_warning()
+	_encumbrance()
 	_raiders()
 	_far_waystone()
 	_fresh_start()
@@ -330,7 +332,8 @@ func _startup() -> void:
 	Main.persist_profile = false
 	main = (load(SCENE) as PackedScene).instantiate() as Main
 	check(main != null and main.name == "CozyMain" and main.get_class() == "Node", "cozy_lab.tscn opens as CozyMain, a Node")
-	check(ProjectSettings.get_setting("application/run/main_scene") == SCENE, "the game starts with it")
+	var main_scene := str(ProjectSettings.get_setting("application/run/main_scene"))
+	check(main_scene == SCENE or main_scene == "res://cozy_lab/world_v8/world_v8_main.tscn", "the game starts with Cozy Lab or World V8 (%s)" % main_scene)
 	root.add_child(main)
 	main.set_physics_process(false)
 	rig = main.camera_rig
@@ -1797,7 +1800,7 @@ func _pickpocket() -> void:
 		ticks += 1
 	check(rustled and thief.stolen_item.get("id", "") == "void_prism", "after %.0f s a hand is in the backpack, which rustles" % (ticks * DT))
 	check(_count("void_prism") == 0 and _count("ash_scroll") == 2 and player.backpack.fill < full, "the dearest thing in it is gone")
-	check(_said("Pickpocketed!") and main.creatures.get_active_thief_count() == 1, "and the wizard is told")
+	check(_said("Goblin tugging your satchel!") and _said("Pickpocketed!") and main.creatures.get_active_thief_count() == 1, "and the wizard is told, both of the tug and of the loss")
 	var cast := 0
 	while not thief.stolen_item.is_empty() and cast < 12:
 		cast += 1
@@ -1815,6 +1818,96 @@ func _pickpocket() -> void:
 	check(taken.is_empty() == not Economy.is_stealable("floppy_cipher") and _count("") == before - int(not taken.is_empty()), "what cannot be stolen stays")
 	main.inventory.clear()
 	check(main._lose_to_thief(thief).is_empty(), "and there is nothing in an empty satchel")
+
+
+func _fits(label: Label) -> bool:
+	return label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x
+
+
+func _tug_warning() -> void:
+	title("a tug at the satchel")
+	for mode: int in [CameraRig.Mode.DIORAMA_25D, SHOULDER, CameraRig.Mode.FIRST_PERSON]:
+		main.reset_lab()
+		rig.set_mode(mode, true)
+		tick()
+		var ahead := player.facing if mode == CameraRig.Mode.DIORAMA_25D else -rig.active_camera().global_basis.z
+		ahead = Vector3(ahead.x, 0.0, ahead.z).normalized()
+		for side: Array in [["Ahead of you", 0.0], ["On your left", 0.5], ["Behind you", 1.0], ["On your right", -0.5]]:
+			var fired := main.audio.events_fired
+			main.creatures.on_alert_fn.call("thief_tug", "", player.ground_pos + ahead.rotated(Vector3.UP, PI * side[1]))
+			var toast: Main.Hud.Toast = main.hud.toasts.back()
+			check(toast.title.text == "Goblin tugging your satchel!" and toast.detail.text.begins_with(side[0]) and _fits(toast.title) and _fits(toast.detail)
+					and main.audio.events_fired == fired + 1, "view %d: heard, and told where: %s" % [mode, toast.detail.text])
+	main.reset_lab()
+	main.hud.show_extraction_summary({})
+	var before := main.hud.toasts.size()
+	main.creatures.on_alert_fn.call("thief_tug", "", player.ground_pos)
+	check(main.hud.toasts.size() == before, "but not once the wizard has made it out")
+	main.reset_lab()
+
+
+## Eight metres of open, straight ground: where it starts and the way it runs, or [].
+func _open_stretch() -> Array[Vector3]:
+	for region: Dictionary in Layout.REGIONS:
+		var from: Vector3 = region.warp_pos
+		for turn in 24:
+			var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * turn / 24)
+			if range(33).all(func(k: int) -> bool:
+				var at := from + way * k * 0.25
+				at.y = Layout.get_ground_height(at.x, at.z)
+				return main._can_walk(at.x, at.z, at.y) and not main._is_blocked(at.x, at.z, 0.6, at.y)):
+				return [from, way]
+	return []
+
+
+## Metres walked in a second along `stretch`, by the keys or by a click.
+func _covered(stretch: Array[Vector3], sprint: bool, clicked := false) -> float:
+	main.creatures.reset()
+	player.teleport_to(stretch[0], 0.0)
+	rig.jump_to(player.visual_position())
+	main.vitals.reset()
+	var goal := stretch[0] + stretch[1] * 8.0
+	if clicked:
+		player.set_move_target(goal)
+	for k in 20:
+		tick(Vector2.ZERO if clicked else input_to(Vector2(goal.x, goal.z)), sprint)
+	var was := here()
+	for k in 30:
+		tick(Vector2.ZERO if clicked else input_to(Vector2(goal.x, goal.z)), sprint)
+	return here().distance_to(was) * 2.0
+
+
+func _encumbrance() -> void:
+	title("a heavy satchel")
+	main.reset_lab()
+	tick()
+	check(main.get_encumbrance_speed_scale() == 1.0 and not main.hud.satchel_pill.text.contains("Heavy"), "an empty one weighs on nobody")
+	var stretch := _open_stretch()
+	if stretch.is_empty():
+		check(false, "nowhere to walk straight on")
+		return
+	var light := [_covered(stretch, false), _covered(stretch, true), _covered(stretch, false, true)]
+	# A made-up limit puts the load exactly at the edge, then a hair beyond it.
+	main.inventory.add_item("fractured_crown", 1)
+	var limit := main.inventory.max_weight
+	var load := main.inventory.total_weight()
+	main.inventory.max_weight = load / 0.8
+	check(main.get_encumbrance_speed_scale() == 1.0, "nor does one at 80%")
+	main.inventory.max_weight = load / 0.81
+	check(main.get_encumbrance_speed_scale() == 0.85, "one at 81% does")
+	tick()
+	check(main.hud.satchel_pill.text.ends_with("Heavy") and main.hud.satchel_pill.get_theme_color("font_color") == Main.Hud.AMBER
+			and _said("Satchel Heavy") and _fits(main.hud.toasts.back().detail), "and says so in amber: %s" % main.hud.satchel_pill.text)
+	wait(30)
+	check(main.hud.toasts.filter(func(t: Main.Hud.Toast) -> bool: return t.title.text == "Satchel Heavy").size() == 1, "once, not every tick")
+	var heavy := [_covered(stretch, false), _covered(stretch, true), _covered(stretch, false, true)]
+	for k in 3:
+		check(light[k] > [3.1, 5.6, 3.1][k] and absf(heavy[k] / light[k] - 0.85) < 0.01, "%s: %.2f m/s instead of %.2f" % [["walking", "sprinting", "click-to-move"][k], heavy[k], light[k]])
+	main.inventory.max_weight = limit
+	main.inventory.clear()
+	tick()
+	check(player.load_scale == 1.0 and not main.hud.satchel_pill.text.contains("Heavy"), "emptied, it is forgotten")
+	main.reset_lab()
 
 
 func _raiders() -> void:

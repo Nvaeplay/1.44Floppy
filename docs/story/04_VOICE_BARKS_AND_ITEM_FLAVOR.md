@@ -298,9 +298,9 @@ const ITEM_FLAVOR := {
 		"tooltip": "More patch than pouch. It has carried nine wizards' suppers, and one wizard out of a bog."},
 	"satchel_tier_1": {"name": "Weathered Leather Messenger Satchel", "source": "live",
 		"tooltip": "Rain-stiff leather, made for letters. One still turns up now and then, addressed to you."},
-	"satchel_tier_2": {"name": "Buckled Archivist's Scroll-Satchel", "source": "live",
+	"satchel_tier_2": {"name": "Arcane Explorer's Pack", "source": "live",
 		"tooltip": "Every buckle is numbered. Scrolls come out in the order they went in, whether you like it or not."},
-	"satchel_tier_3": {"name": "Runed Reliquary Field Pack", "source": "live",
+	"satchel_tier_3": {"name": "Master Relic Satchel", "source": "live",
 		"tooltip": "Its runes warm when something precious is near. They have never once warmed for gold."},
 
 	# Outfits and hats (9)

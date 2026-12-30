@@ -1,6 +1,7 @@
 # 05: Enemy Bestiary, Boss Encounters & AI Combat Bible
 
-> **Status:** Draft 1, 2026-12-30. Design only: no game code was changed.
+> **Status:** Draft 1, 2026-12-30. Synced the same day to the Phase 8 `DECISIONS_LOCKED.md` and the first round of fixes (section 11).
+> **Scope:** for the full Godot PC game. *1.44 MB* is in-world lore and an aesthetic theme; `build/floppy.exe` is the separate jam artifact.
 > **Covers:** 35 creatures in four factions, 6 of them boss or mini-boss fights, with combat numbers, telegraphs, spell counterplay, drops, spawning and AI rules.
 > **Built on:** the live scripts in `game/cozy_lab/scripts/`, the 16 regions and threat rings in `render_1600m_map.py`, the models in `models_v4_pack/`, and Volumes 01 to 04.
 
@@ -68,7 +69,7 @@ Both bolts cost **12 mana per point of damage**, and mana hardly returns by itse
 | 3.8 | **Hacker Man, Sector-Zero Avatar** | 3 | 6 | 2.6 | 0.90 s | 36 | Interrupt him |
 | 4.1 | Goblin Scavenger | 1, 2 | 1 | 3.2 | – | – | Let it be |
 | 4.2 | Goblin Thief | 1, 2 | 1 | 4.0 | 1.00 s | – | Aether Snare |
-| 4.3 | Aggressive Goblin (Raider) | 2 | 2 | 3.9 | 0.60 s | 14 | Aether Surge |
+| 4.3 | Raider Goblin | 2 | 2 | 3.9 | 0.62 s | 14 | Aether Surge |
 | 4.4 | Goblin Tinkerer | 2, 3 | 2 | 3.0 | 0.90 s | 8 | Arcane Bolt |
 | 4.5 | Goblin Root-Shaman | 2 | 3 | 2.4 | 1.30 s | 10 | Aether Surge |
 | 4.6 | Goblin Alchemist Bomber | 2, 3 | 2 | 2.8 | 1.30 s | 18 | Aether Surge |
@@ -80,7 +81,7 @@ Both bolts cost **12 mana per point of damage**, and mana hardly returns by itse
 | 5.1 | Oracle Warden | 2 | 3 | 2.6 | 0.61 s | 22 | Aether Snare, then leave |
 | 5.2 | Vault Inquisitor | 2 | 5 | 2.8 | 0.80 s | 24 | Aether Snare, then leave |
 | 5.3 | Grand Library Tome-Golem | 2 | 7 | 2.0 | 0.95 s | 24 | Return the book |
-| 5.4 | Skeleton Sentinel | 2, 3 | 2 | 2.3 | 0.60 s | 18 | Aether Surge |
+| 5.4 | Skeleton Sentinel | 2, 3 | 2 | 2.3 | 0.62 s | 18 | Aether Surge |
 | 5.5 | Voidglass Hollow Knight | 3 | 8 | 2.6 | 0.95 s | 30 | Arcane Aegis |
 | 5.6 | Biting Grimoire Mimic | 2, 3 | 2 | 3.2 | 0.75 s | 14 | Starlight Nova |
 | 5.7 | Moonfall Crypt-Lich | 3 | 9 | 1.8 | 0.90 s | 22 | Arcane Bolt the lantern |
@@ -326,7 +327,7 @@ What is left when something is cut out of the world. None of it is wicked. It is
 | Turn the Page | room | **3.00 s** | 36 | half the floor goes blank. The kept half has the lit lantern |
 | Escalate | area | **1.40 s** | – | phase 3 only. Everything he carries begins to fall |
 
-**Lair.** World `(622, -612)`.
+**Lair.** The Sector-Zero Rift, in the far north-east. World `(622, -612)`.
 
 **Where.** The foot of the Sector-Zero Monolith, a 34 m court ringed by four ward pylons. **Mana.** 3 Miststones, which regrow at the start of each phase.
 
@@ -338,7 +339,9 @@ What is left when something is cut out of the world. None of it is wicked. It is
 | **2. The Choir** | 3 → 0 | Splits into four. All of them cast *Interrupt*. Three are copies, and their bolts do 8. | **Copies never flare.** Find the one that does. **Aether Snare** pins the true one in place for its full 3.5 s, and copies pass straight through it. Hitting a copy only makes it hum. |
 | **3. The Copyist** | none | He opens the cube. *Escalate* rains lamps, chairs, doors and half a bridge. **Nothing in this phase deals damage and nothing can be fought.** | Stand under three falling things with **Arcane Aegis** up, or catch them with `Hold F` for 1 s if you have no mana. Three kept ends it. Dropped ones are not a failure and another always falls. |
 
-**The model.** `boss_hacker_avatar_v4` is 3.2 m tall, and Volume 1 says he never towers. Use it for phases 1 and 2 as a *thing he is wearing*. In phase 3 it comes apart into squares and `hacker_phantom_v4`, wizard-sized, is standing in it.
+**The model.** `boss_hacker_avatar_v4`, 3.2 m tall, is an armored construct shell over a wizard-sized core. Use it for phases 1 and 2 as a *thing he is wearing*. In phase 3 it comes apart into squares and `hacker_phantom_v4`, wizard-sized, is standing in it.
+
+**Why he fights.** He is morally gray: an archivist trying to salvage a failing disk and carry off what is on it. He is defending that work. He does not hate the wizards.
 
 **Ending.** He is not killed. The arena goes quiet and hands over to Volume 1, scene 3.5. The chest of rewards appears after that scene, never during it.
 
@@ -413,7 +416,7 @@ Goblins do not die and do not hate you. A beaten goblin dives down the nearest h
 
 **Drops.** Cobalt Mirror 5% · Pilgrim Bell 15% · **Thief's Glove** (`trophy_thief_glove`, uncommon) 10%
 
-### 4.3 Aggressive Goblin (Raider)
+### 4.3 Raider Goblin
 
 `goblin_aggressive` · folk name *the Loud Cousins* · model `goblin_aggressive_v2` · **shipped** as `Raider`
 
@@ -425,7 +428,7 @@ Goblins do not die and do not hate you. A beaten goblin dives down the nearest h
 
 | Attack | Kind | Telegraph | Damage | Shape |
 |---|---|:---:|:---:|---|
-| Cleaver Rush | melee | **0.60 s** | 14 | 1.5 m reach with a short lunge |
+| Cleaver Rush | melee | **0.62 s** | 14 | 1.5 m reach with a short lunge |
 
 **Behaviour.** Shipped pair hunter. One war cry (0.6 s) wakes its partner within 14 m, and they weave in from both sides. It notices a tired or wounded wizard from 14 m instead of 11.5. A beaten Raider dives down the nearest hole, insulted.
 
@@ -817,7 +820,7 @@ Two kinds of people still keeping a promise. The Bastion acts only on what it ha
 
 | Attack | Kind | Telegraph | Damage | Shape |
 |---|---|:---:|:---:|---|
-| Watchman's Swing | melee | **0.60 s** | 18 | 2.15 m reach |
+| Watchman's Swing | melee | **0.62 s** | 18 | 2.15 m reach |
 
 **Behaviour.** Shipped patrol. Two hits put it down for 8 s and then it gets up, because the order still stands. It drops loot once per raid only. Its beat keeps Glitch Wraiths out, so clearing a patrol can make a place worse.
 
@@ -1263,9 +1266,9 @@ Rings come from the drawn 1,600 m map: Ring 1 is 0.74 km², Ring 2 is 0.92 km² 
 | Lantern Harbor `lantern_harbor` | 1 | 2 Goblin Thief, 1 Arcane Mimic Chest | 7 / 14 |
 | Herbalist Valley `herbalist_valley` | 1 | 2 Goblin Scavenger, 1 Goblin Snare-Trapper, 1 Fen Slime King, 1 Ancient Moss Golem | 9 / 14 |
 | Oracle's Bastion `citadel` | 2 | 5 Oracle Warden, 1 Grand Library Tome-Golem, 3 Biting Grimoire Mimic | 3 / 32 |
-| Root-Hollow `root_hollow` | 2 | 2 Skeleton Sentinel, 1 Goblin Scavenger, 1 Goblin Thief, 2 Aggressive Goblin (Raider), 1 Goblin Tinkerer, 1 Goblin Root-Shaman, 1 Goblin Snare-Trapper, 1 Briarwood Root-Walker, 1 Ancient Moss Golem | 22 / 32 |
-| Briarwood Deep `briar_deep` | 2 | 1 Goblin Thief, 4 Aggressive Goblin (Raider), 1 Goblin Tinkerer, 1 Goblin Root-Shaman, 1 Goblin Alchemist Bomber, 1 Goblin Scrap-Brute, 1 Goblin Briar-Rat Rider, 1 Goblin Snare-Trapper, 1 Briarwood Root-Walker. **Lair:** King Rattlebag | 31 / 32 |
-| Moonfall Ruins `sunken_ruins` | 2 | 3 Skeleton Sentinel, 2 Aggressive Goblin (Raider), 3 Bit-Leech Crawler, 2 Cipher Shade, 1 Checksum Pillar Mimic, 1 Fen Lantern-Stalker, 1 Arcane Mimic Chest | 25 / 32 |
+| Root-Hollow `root_hollow` | 2 | 2 Skeleton Sentinel, 1 Goblin Scavenger, 1 Goblin Thief, 2 Raider Goblin, 1 Goblin Tinkerer, 1 Goblin Root-Shaman, 1 Goblin Snare-Trapper, 1 Briarwood Root-Walker, 1 Ancient Moss Golem | 22 / 32 |
+| Briarwood Deep `briar_deep` | 2 | 1 Goblin Thief, 4 Raider Goblin, 1 Goblin Tinkerer, 1 Goblin Root-Shaman, 1 Goblin Alchemist Bomber, 1 Goblin Scrap-Brute, 1 Goblin Briar-Rat Rider, 1 Goblin Snare-Trapper, 1 Briarwood Root-Walker. **Lair:** King Rattlebag | 31 / 32 |
+| Moonfall Ruins `sunken_ruins` | 2 | 3 Skeleton Sentinel, 2 Raider Goblin, 3 Bit-Leech Crawler, 2 Cipher Shade, 1 Checksum Pillar Mimic, 1 Fen Lantern-Stalker, 1 Arcane Mimic Chest | 25 / 32 |
 | Starlit Moor `oracle_highlands` | 2 | Nothing hunts here | 0 / 32 |
 | Observatory Ridge `observatory_ridge` | 2 | Nothing hunts here. **Lair:** Astral Archon Sentinel | 0 / 32 |
 | Crystal Cavern Mines `crystal_mines` | 3 | 3 Cavern Amethyst Basilisk, 6 Bit-Leech Crawler, 2 Goblin Alchemist Bomber, 1 Arcane Mimic Chest. **Lair:** Amethyst Basin Wyrm | 30 / 40 |
@@ -1468,7 +1471,7 @@ const ROWS := {
 	"goblin_aggressive": {"faction": 2, "rings": [2], "hp": 2, "patrol": 0.0, "chase": 3.9, "sight": 11.5,
 		"poise": "light", "drag": 0.15, "cost": 2, "back": 18, "boss": false,
 		"model": "models_v2/goblin_aggressive_v2",
-		"attacks": [["Cleaver Rush", "melee", 0.60, 14, 0.0, 0.0]]},
+		"attacks": [["Cleaver Rush", "melee", 0.62, 14, 0.0, 0.0]]},
 	"goblin_tinkerer": {"faction": 2, "rings": [2, 3], "hp": 2, "patrol": 1.1, "chase": 3.0, "sight": 10.0,
 		"poise": "light", "drag": 0.15, "cost": 2, "back": 20, "boss": false,
 		"model": "models_v4_pack/npcs_fauna/goblin_tinkerer_v4",
@@ -1516,7 +1519,7 @@ const ROWS := {
 	"skeleton_sentinel": {"faction": 3, "rings": [2, 3], "hp": 2, "patrol": 1.5, "chase": 2.3, "sight": 10.0,
 		"poise": "light", "drag": 0.15, "cost": 2, "back": 8, "boss": false,
 		"model": "models_v4_pack/creatures_gear/skeleton_sentinel_v4",
-		"attacks": [["Watchman's Swing", "melee", 0.60, 18, 0.0, 0.0]]},
+		"attacks": [["Watchman's Swing", "melee", 0.62, 18, 0.0, 0.0]]},
 	"voidglass_hollow_knight": {"faction": 3, "rings": [3], "hp": 8, "patrol": 1.2, "chase": 2.6, "sight": 12.0,
 		"poise": "heavy", "drag": 0.35, "cost": 5, "back": 0, "boss": false,
 		"model": "models_v4_pack/companions_units/enemy_voidglass_knight_v4",
@@ -1645,15 +1648,15 @@ static func find_unfair() -> Array[String]:
 
 Read from the code, not play-tested.
 
-1. **The thief's tug has no HUD warning.** The design spec asks for an urgent directional marker. `cozy_creatures.gd` raises `thief_tug`, but `_on_creature_alert()` in `cozy_main.gd` has no case for it. In first person only the sound and the shaking pack give it away. **Fix this first:** rule 5 depends on the same marker.
-2. **Two shipped telegraphs are under the 0.60 s floor.** On this document's clock the Skeleton gives 0.50 s (0.30 windup, 0.20 swing) and the Raider 0.44 s (0.32 and 0.12). The cards above use 0.60. To get there, set the Skeleton's `TELEGRAPH_TIME` to 0.40 and the Raider's to 0.48. `verify_cozy_art_hud.gd` expects exactly 300 ms from the Skeleton and will need the new number.
+1. **The thief's tug had no HUD warning. Fixed in Phase 8.** `_on_creature_alert()` in `cozy_main.gd` now shows *"Goblin tugging your satchel!"* with the side it comes from, and rustles the pack at the wizard's ear. The edge marker of rule 5 is still to build.
+2. **Two shipped telegraphs were under the 0.60 s floor. Fixed in Phase 8.** On this document's clock both now give 0.62 s: the Skeleton 0.42 windup and 0.20 swing (was 0.50 s in all), the Raider Goblin 0.50 and 0.12 (was 0.44 s).
 3. **Aether Surge does not pierce.** `MAGIC_SYSTEM_DEBRIEF.md` calls it piercing. In code it stops at the first thing it hits. This document follows the code.
 
 ### Suggested order
 
 | Step | Build | Why |
 |:---:|---|---|
-| 1 | HUD edge marker, the two telegraph changes, drops | Everything else stands on them |
+| 1 | HUD edge marker, drops | Everything else stands on them |
 | 2 | Bit-Leech, Tinkerer, Mimic Chest, Fen Slime King | One each of swarm, turret, disguise and elite. All four models are done |
 | 3 | Hex Hound, Scrap-Brute, Glitch Wraith, Lantern-Stalker, Moss Golem | Opens Rings 2 and 3 |
 | 4 | **King Rattlebag** | The smallest boss, and the one with the most character |
@@ -1662,9 +1665,9 @@ Read from the code, not play-tested.
 
 **If time runs short, cut in this order:** Cipher Shade, Biting Grimoire, Snare-Trapper, Vault Inquisitor, Voidglass Hollow Knight. No quest or story beat needs them.
 
-### For the lead to decide
+### Settled in Phase 8
 
-1. **Where is Sector-Zero?** Volume 1 puts the Monolith and its rift at Moonfall Ruins. Volume 3 says it was under the Compass Hearth all along. The map draws a Sector-Zero Monolith at `(622, -612)`. The Avatar's arena uses the map. It moves easily.
-2. **How tall is he?** Volume 1 says wizard-sized, never towering. The Avatar model is 3.2 m. Section 3.8 treats the model as something he wears.
-3. **Goblin names.** The brief says *Aggressive Goblin*. Volumes 2 to 4 say *Raider*. The id here is `goblin_aggressive`, to match the live archetype, and players should see *Raider*.
-4. **Scale.** `CLAUDE.md` still asks for three to five enemy types and a build that fits a floppy disk. This bestiary follows `GAME_DESIGN_SPEC.md` and the 1,600 m plan, which are far past both.
+1. **Where is Sector-Zero?** The primary breach is the north-east Rift `(622, -612)`, where the Avatar's arena is. Moonfall Ruins and Sanctuary's Compass Hearth are minor leaks.
+2. **How tall is he?** Wizard-sized. The 3.2 m Avatar is an armored construct shell he wears.
+3. **Goblin names.** Players see **Raider Goblin**, or *Raider* for short. The id stays `goblin_aggressive`, to match the live archetype and its model.
+4. **Scale.** This bestiary is for the full Godot PC game and the 1,600 m plan. The three to five enemy types and the floppy-sized build in `CLAUDE.md` describe the separate jam artifact, `build/floppy.exe`.

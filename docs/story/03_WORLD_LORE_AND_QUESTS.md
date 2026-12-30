@@ -2,6 +2,7 @@
 
 > **Narrative bible, part 3.** The folklore of the Moonlit Basin's eight regions, twelve pages to find, and ten questlines built on the systems in `game/cozy_lab/`.
 > **Grounded in:** `GAME_DESIGN_SPEC.md`, `ORACLE_BASTION_LORE.md`, `AUDIO_CREATIVE_DIRECTION.md` and the item, chest, crystal and reputation tables in `game/cozy_lab/scripts/` (read 2026-12-30).
+> **Scope:** *1.44 MB* is in-world lore and an aesthetic theme. The game is a full Godot PC game; `build/floppy.exe` is the separate jam artifact.
 > **Status:** story design. No quest system exists yet. Anything the game cannot do today is marked **NEW** and collected in [section 6](#6-build-notes).
 
 **Contents:** [1. Laws of the valley](#1-laws-of-the-valley) · [2. Gazetteer](#2-gazetteer-of-the-moonlit-basin) · [3. Frontier rumours](#3-frontier-rumours) · [4. Collectible pages](#4-twelve-collectible-pages) · [5. Questlines](#5-ten-expedition-questlines) · [6. Build notes](#6-build-notes) · [7. Shared canon](#7-shared-canon-to-agree-with-parts-1-and-2)
@@ -198,7 +199,7 @@ Shepherds will not count stars aloud on the moor. It isn't fear. It is manners, 
 
 *"The trees lean in to listen."*
 
-**The tale.** The camp by the brazier was a family's house. The Raiders who live there now have kept the height-marks on the door-frame and added their own, lower down. Ask what became of the family and the oldest Raider will say, quite seriously, *"What family?"*, and then sit with its back to you for a while.
+**The tale.** The camp by the brazier was a family's house. The Raider Goblins who live there now have kept the height-marks on the door-frame and added their own, lower down. Ask what became of the family and the oldest Raider will say, quite seriously, *"What family?"*, and then sit with its back to you for a while.
 
 The Raiders do not guard the camp from thieves. They bang their pots at the dark between the trees, where a path used to be.
 
@@ -222,7 +223,7 @@ The hymn still rises through the paving. It halts at the same place every time.
 
 **Worth finding.** An obelisk whose carved runes change when nobody is touching it. Between verses, they form a column of figures that never quite adds up.
 
-**The seam.** The deepest cracks in the basin are here, and scholars and looters alike call them the Sector-Zero Seams, certain that the beginning of the world lies directly beneath. They are wrong about where, and they have dug in the wrong place for a century. See [Quest 10](#quest-10-where-the-astrolabe-points).
+**The seam.** The deepest cracks in the basin are here, and scholars and looters alike call them the Sector-Zero Seams, certain that the beginning of the world lies directly beneath. They are wrong about where, and they have dug in the wrong place for a century. What reaches the surface here is a minor leak. The breach itself is the Sector-Zero Rift, far to the north-east `(622, -612)`. See [Quest 10](#quest-10-where-the-astrolabe-points).
 
 **Lure and danger.** Three Starblooms, an Aether Fern, Aetherite by the shore and the Abbot's Chest, which now and then holds a Fractured Crown. Two Raiders, and one skeleton on a beat that would exactly fit a choir aisle.
 
@@ -563,9 +564,9 @@ All three unlock page **H3**. None is labelled good or evil, and nobody congratu
 
 **The tension.** This is the whole game in one trip: the vault, the length of the map, Raiders at the nave, and a legendary in a slot that must be shown to be used. It fits in the Safe Pocket while travelling, but it has to be out to be read.
 
-**Twist.** The needle leads across the river, over the Moonlit Bridge and into the Sanctuary, and stops at the Compass Hearth. Sector Zero was never under Moonfall. It is the fire where you wake up every time you fall. The rings in the paving are the rings the valley was ruled with. The eight points of the compass, read under Reveal in the order of the regions, spell **REMEMBER**.
+**Twist.** The needle leads across the river, over the Moonlit Bridge and into the Sanctuary, and trembles over the Compass Hearth. Sector-Zero was never under Moonfall. A thread of it leaks up here, beneath the fire where you wake up every time you fall. Then the needle steadies and points on along the same line, north-east, to the Rift `(622, -612)` where it truly lies open. The rings in the paving are the rings the valley was ruled with. The eight points of the compass, read under Reveal in the order of the regions, spell **REMEMBER**.
 
-It is the first thing written in the world, and it is not his. He has only been tracing over it, one drained crystal at a time, because it was fading.
+That word is the first thing written in the world, and it is not his. He has only been tracing over it, one drained crystal at a time, because it was fading.
 
 **Choice and reward hook**
 
@@ -630,7 +631,10 @@ This part was written without sight of the other two. Please check these before 
 | **New names:** Odalie Thrupp, Fennimore Sedge, Nub, Abbot Perrin, Willow, the lost village `·RESWICK` | Rename freely, except **Willow**. Quest 3 needs a name that is still a word, or nearly one, with its first letter changed. |
 | **Existing names kept:** Ysolde, Corvin, Aldric, Maren, Osric, Sigrun, Thane | From `cozy_castle.gd`. Do not change. |
 | **The three wizards** are never named here | Quest text works for any of them, solo or as a trio. |
-| **The Hacker's motive:** he is restoring stars that were removed to make the valley | Quest 9 rests on this. It is a motive only. His origin, true name and fate are left to the other parts. |
+| **The Hacker's motive:** he is restoring stars that were removed to make the valley | Quest 9 rests on this. It is a motive only, and a morally gray one: an archivist salvaging a failing disk. His origin, true name and fate are left to the other parts. |
+| **Sector-Zero:** the primary breach is the north-east Rift `(622, -612)`. Moonfall Ruins and the Compass Hearth are minor leaks | Locked in Phase 8. Do not change. |
+| **The Hacker's body:** wizard-sized. The `3.2 m` Avatar at the Rift is an armored construct shell he wears | Locked in Phase 8. In Quest 10 he comes to the Hearth without it. |
+| **Raider Goblin** is the full name; *Raider* is the short form | Locked in Phase 8. |
 | **REMEMBER** predates him, and he is tracing it | Quest 10 rests on this. His line *"writes my name deeper"* can stay: he has let people assume it is his name. |
 | **Five of the seven scholars** are missing (*"Shelved"*) | Left open on purpose. One of them may be the Hacker if part 2 wants it, but then change the line in Quest 5 that says the handwriting is none of theirs. |
 | **Goblins are the valley's backup** | Quests 3, 4 and 9 rest on this. Any goblin villainy elsewhere should allow for it. |

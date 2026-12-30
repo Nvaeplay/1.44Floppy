@@ -314,7 +314,7 @@ class Guard extends Creature:
 	const GIVE_UP := 14.0
 	const TERRITORY := 13.0             ## how far from its beat it cares about the wizard
 	const REACH := 2.1                  ## where a chase ends and the swing begins
-	const TELEGRAPH_TIME := 0.30
+	const TELEGRAPH_TIME := 0.42        ## with STRIKE_AT, 0.62 s from the first warning to the blow
 	const ATTACK_TIME := 0.5
 	const RECOVERY_TIME := 0.6
 	const STRIKE_AT := 0.2              ## into the swing, when the blade comes down
@@ -1252,7 +1252,7 @@ class Raider extends Prowler:
 	const RUSH_SPEED := 3.9
 	const LOSE := 20.0
 	const ROAM := 26.0                  ## from its nest
-	const TELEGRAPH_TIME := 0.32
+	const TELEGRAPH_TIME := 0.50        ## with STRIKE_AT, 0.62 s from the first warning to the blow
 	const STRIKE_AT := 0.12             ## into the slash, when the cleaver comes down
 	const SLASH_TIME := 0.3
 	const RECOVERY_TIME := 0.7

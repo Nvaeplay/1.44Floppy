@@ -4,6 +4,8 @@
 > **Status:** Draft 1, 2026-12-30. Story Writer 1.
 > **Covers:** premise, the Three Wizards, the Hacker Man, the three acts, the three endings, tone rules.
 > **Contains full spoilers.** Section 1.6 says what players may learn, and when.
+> **Canon sync:** 2026-12-30, to the Phase 8 `DECISIONS_LOCKED.md`.
+> **What "1.44 MB" means here:** it is in-world lore and an aesthetic theme. The game is a full-size Godot PC game with no floppy-sized budget. `build/floppy.exe` is the separate, finished jam artifact.
 
 **How to read the tags**
 
@@ -38,6 +40,8 @@ Before the Basin there was a wider world. It had oceans, winters and a sunrise. 
 Beneath the soil lies **the grain**: a dark, fine, faintly humming dust in which every speck points the way it was once told to point. A tree is a tree because the grain under it still remembers *tree*. Scholars call the grain the substrate. Farmers call it good dirt.
 
 **Sector-Zero** is the place the grain is read *first*. Each time the world wakes, it begins there, and everything else follows. The Oracles number their sectors from one, so the name is an admission: this is a place their own count leaves out. The *Sector-Zero Astrolabe* **[LIVE]** says as much. *"It charts no sky, only the place where all begins."*
+
+**Where it is.** The primary breach is the **Sector-Zero Rift**, in the far north-east of the Basin, at the foot of the Sector-Zero Monolith `(622, -612)`. Two other places only *leak*: the deepest seams at **Moonfall Ruins**, and the paving under Sanctuary's **Compass Hearth**. The leaks are minor. They let a voice or a light through, never a person. Folk know the leaks and argue over them, because hardly anyone has walked as far as the Rift.
 
 ### 1.3 What magic is
 
@@ -164,6 +168,8 @@ It fitted: 1,474,560 marks, and not one to spare.
 
 ### 3.3 What he thinks he is doing, and what he is doing
 
+**He is morally gray, and must stay so.** He is an archivist trying to salvage a failing disk and move what is on it somewhere sound. The aim is decent and the danger is real. The harm he does on the way is real too.
+
 He is right about the danger. The page **is** failing.
 
 He is wrong about the cure. He cut his name out of the record, and the memory of who he was went with it. The skill stayed and the love didn't. He remembers *how* to choose what fits. He can no longer tell a rounding error from somebody's grandmother. Each thing he lifts leaves blank, sour ground behind it, so his rescue hurries the failure he is racing.
@@ -195,6 +201,7 @@ One law governs the whole conflict, and the climax rests on it:
 Built on `hacker_phantom_v4`.
 
 - **A scholar first.** Hooded, wizard-sized, never towering. He wears a gilt-edged stole and a mantle, the vestments of an office nobody remembers. In a crowd of the Three he would look like the fourth.
+- **The shell he wears at Sector-Zero.** The `3.2 m` Avatar (`boss_hacker_avatar_v4`) is not his body. It is an armored construct, put on to work inside the Rift, with a wizard-sized core. When it comes apart, the scholar described here is standing in it.
 - **Robes of dark glass**, with lines of pale cyan light climbing from the hem like damp. One side of the cloak is always coming apart into small squares. He tucks it back in, absent-mindedly, the way a person fixes a cuff.
 - **No face.** A kite of black glass, with a few bright marks where eyes would go. The expression changes by one mark at a time.
 - **A broken halo** ticked like a dial, with sections missing. It turns when he is thinking, and clicks.
@@ -243,7 +250,7 @@ Story beats ride on expeditions the player already wants to run. No beat takes t
 | 1.1 | **What Did You Lose?** | Sanctuary, first launch | The player arrives at the Compass Hearth as the third chair fills. They choose a wizard. The kettle is on. |
 | 1.2 | **First Light** | First siphon | The staff fills. The spot where the crystal stood is a little too dark. One whisper, too quiet to be sure of. |
 | 1.3 | **The Hem of the World** | The seam in the Moonlit Bridge arch, first use of Circuit Reveal | The player reads a seam for the first time. The marks are repeating the name of the mason who built the bridge. It is lovely. Then a letter goes out. |
-| 1.4 | **Still Here** | Whispering Root-Hollow, then Briarwood Deep | A Thief takes something, and the chase ends at a burrow. Beside the loot sit ordinary objects with no owners: one small shoe, a door-knocker, half a sign reading *MOONF*. The raiders are guarding them. |
+| 1.4 | **Still Here** | Whispering Root-Hollow, then Briarwood Deep | A Thief takes something, and the chase ends at a burrow. Beside the loot sit ordinary objects with no owners: one small shoe, a door-knocker, half a sign reading *MOONF*. The Raider Goblins are guarding them. |
 | 1.5 | **The Golden Seal** | The Citadel Reliquary in the Castle Cloister **[LIVE Cipher chest]** | The player finds the **Floppy Cipher**. *"Behind its sliding shutter, a whole world."* At the Hearth, Spark opens the shutter. Inside, very small, there is a lit lantern on a round stone floor, and three people bent over something. |
 | 1.6 | **Sour Ground** | The Basin's edge, past Sunken Waystone Cove | Following the map in the Cipher, the wizards walk *outward*. The path bends them home. They try again. On the third try the Hacker Man speaks to them directly: *"Still trying to read past the bad sectors, wizards?"* |
 
@@ -292,7 +299,7 @@ She doesn't defend herself. *"I kept a list. It is the only decent thing I did. 
 2. **Interrupt.** A Waystone stutters in mid-channel, a chest closes itself, and the crickets stop.
 3. **Escalate.** He appears, standing quietly at the edge of a glade with his cube of light. He does not attack. If approached, he asks the player what a thing is *for*, listens to the answer, and leaves.
 
-**Act turn.** With Astrolabe and Cipher side by side at the Hearth, the rings settle and point straight down, through Moonfall. That night the Hearth gutters for the first time anyone remembers, and one of the two companions can't recall what the player lost. The Second Ledger is failing too.
+**Act turn.** With Astrolabe and Cipher side by side at the Hearth, the rings settle and point north-east, across the whole Basin, to the Sector-Zero Rift. The fire leans the same way. That night the Hearth gutters for the first time anyone remembers, and one of the two companions can't recall what the player lost. The Second Ledger is failing too.
 
 ### Act III: The Sector-Zero Breach
 
@@ -300,9 +307,9 @@ She doesn't defend herself. *"I kept a list. It is the only decent thing I did. 
 **Feeling:** The last evening of a long visit.
 **Play:** full kit, the Floppy Monolith, the Underside, the confrontation, the choice.
 
-**3.1 Three Focuses.** The Monolith in **Moonfall Ruins** answers to three lights: an **Aetherite Prism**, a **Voidglass Conduit** and an **Astral Heart Core** **[LIVE tiers]**. As the player crafts each tier, the earlier focus passes to a companion, until all three wizards hold one. In co-op, any three focuses across the party will do. In story terms the three lights are *where it is*, *what is missing* and *that there is a next moment*. **[NEW use of LIVE items]**
+**3.1 Three Focuses.** The Monolith at the **Sector-Zero Rift** `(622, -612)` answers to three lights: an **Aetherite Prism**, a **Voidglass Conduit** and an **Astral Heart Core** **[LIVE tiers]**. As the player crafts each tier, the earlier focus passes to a companion, until all three wizards hold one. In co-op, any three focuses across the party will do. In story terms the three lights are *where it is*, *what is missing* and *that there is a next moment*. **[NEW use of LIVE items]**
 
-**3.2 The Floppy Monolith.** An obsidian slab the height of a door, moss at its feet, a golden shutter at its head. Its upper corner has come loose and hangs beside it in small cubes. The writing on its label is almost gone. The last legible word is ***ONE***.
+**3.2 The Floppy Monolith.** The great black Monolith can be seen from half the Basin. Set into its foot is the part that matters: an obsidian slab the height of a door, moss at its feet, a golden shutter at its head. Its upper corner has come loose and hangs beside it in small cubes. The writing on its label is almost gone. The last legible word is ***ONE***.
 
 The Cipher is not the Monolith's key. Set into the stone, it turns out to be the Monolith, the valley and the seal: the same object, seen from outside. Spark tries to explain this and has to sit down. The shutter slides back on the **Partition Rift**.
 
@@ -428,6 +435,8 @@ Story is overheard, found or offered. Don't lock the camera, stop a raid for a s
 - He has no name, he flares before he calls, and his copies don't.
 - Nobody in the Basin has seen a dawn until Ending B.
 - The Unlisted Star is never explained.
+- Sector-Zero's primary breach is the north-east Rift `(622, -612)`. Moonfall Ruins and the Compass Hearth are minor leaks.
+- The `3.2 m` Avatar is a construct shell round a wizard-sized core, and his motive is morally gray.
 
 **Open. Needs a decision**
 
@@ -436,7 +445,6 @@ Story is overheard, found or offered. Don't lock the camera, stop a raid for a s
 | **Wizard names and kits** | Three naming schemes exist: this bible's disciplines, the jam names, and the Phase 7B specialisations. Section 2 proposes how they line up. |
 | **Selling story relics** | The Cipher and Astrolabe can currently be sold, turned in or stolen. Story Mode needs a protected first copy of each. Later ones can be explained by "moon's round". |
 | **Cipher drop** | It is a rare roll in the Citadel Reliquary today. Beat 1.5 needs it guaranteed once in Story Mode. |
-| **Monolith site** | Moonfall Ruins is assumed. The model exists but has no confirmed place in the world. |
 | **Lantern match** | The Compass Hearth lantern and the Hacker Man's cube should visibly share a maker, such as the same gold framing. |
 
 **Seeds for later.** The Monolith says *ONE*. If the world grows to its full planned scale, that can be the wider world remembered, or a second seal. This story ends without needing either.

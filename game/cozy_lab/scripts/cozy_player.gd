@@ -423,6 +423,7 @@ var ground_pos := Vector3.ZERO      ## where the wizard stands
 var ground_normal := Vector3.UP
 var velocity := Vector2.ZERO        ## world XZ, after collision
 var sprinting := false              ## and getting somewhere; aiming over the shoulder walks
+var load_scale := 1.0               ## share of either speed left under what is carried
 var facing := Vector3.FORWARD
 var move_target := Vector3.ZERO
 var has_move_target := false
@@ -528,7 +529,7 @@ func step_player(dt: float, move_world_xz: Vector2, sprint: bool, aim_world: Vec
 		clear_move_target()
 
 	var hurry := sprint and not (aim_hold and mode == CameraRig.Mode.THIRD_PERSON_OTS)
-	var speed := SPRINT_SPEED if hurry else WALK_SPEED
+	var speed := (SPRINT_SPEED if hurry else WALK_SPEED) * load_scale
 	var wanted := move_world_xz.limit_length(1.0) * speed
 	if wanted.length() > 0.05:
 		clear_move_target()

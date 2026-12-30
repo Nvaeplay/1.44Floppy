@@ -472,6 +472,7 @@ func _check_real_satchel() -> void:
 	for tier: int in Progression.BACKPACK_UPGRADES:
 		var pack: Dictionary = Progression.BACKPACK_UPGRADES[tier]
 		var real: Dictionary = Economy.SATCHELS[tier]
+		check(pack.name == real.name, "%s has one name in both tables" % real.name)
 		check(pack.gold == real.upgrade_cost and pack.items == _catalog(real.upgrade_materials) and pack.safe_slots == real.safe_slots, "tier %d costs the same in both tables" % tier)
 		# The satchel table is another module's, so this is reported rather than failed.
 		if pack.slots != real.slots or pack.weight != real.weight:

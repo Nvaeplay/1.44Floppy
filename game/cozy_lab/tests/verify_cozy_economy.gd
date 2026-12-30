@@ -242,6 +242,7 @@ func _check_satchels() -> void:
 		check(bag.max_slots == want[tier][0] and bag.max_weight == want[tier][1] and bag.slots.size() == bag.max_slots
 			and bag.satchel_tier == tier, "%s: %d slots, %.0f weight" % [Economy.SATCHELS[tier].name, bag.max_slots, bag.max_weight])
 	check(Inventory.new().max_slots == 10 and Inventory.new().max_weight == 16.0, "starts with Weathered Leather")
+	check(Economy.SATCHELS[2].name == "Arcane Explorer's Pack" and Economy.SATCHELS[3].name == "Master Relic Satchel", "the finer two are named as in the design")
 	check(Inventory.new(-4).satchel_tier == 0 and Inventory.new(99).satchel_tier == 3, "tiers are held to the four")
 	var extra := [[1, 0, {}], [1, 0, {}], [2, 280, {"verdant_fragment": 2, "silverleaf_herb": 2}],
 		[2, 680, {"aetherite_fragment": 2, "voidglass_fragment": 1, "starbloom_lily": 1}]]

@@ -319,9 +319,9 @@ const SATCHELS: Array[Dictionary] = [
 		"upgrade_cost": 0, "upgrade_materials": {}},
 	{"name": "Weathered Leather Messenger Satchel", "slots": 10, "weight": 16.0, "safe_slots": 1,
 		"upgrade_cost": 0, "upgrade_materials": {}},
-	{"name": "Buckled Archivist's Scroll-Satchel", "slots": 12, "weight": 21.0, "safe_slots": 2,
+	{"name": "Arcane Explorer's Pack", "slots": 12, "weight": 21.0, "safe_slots": 2,
 		"upgrade_cost": 280, "upgrade_materials": {"verdant_fragment": 2, "silverleaf_herb": 2}},
-	{"name": "Runed Reliquary Field Pack", "slots": 16, "weight": 28.0, "safe_slots": 2,
+	{"name": "Master Relic Satchel", "slots": 16, "weight": 28.0, "safe_slots": 2,
 		"upgrade_cost": 680, "upgrade_materials": {"aetherite_fragment": 2, "voidglass_fragment": 1, "starbloom_lily": 1}},
 ]
 ## What a new wizard carries.

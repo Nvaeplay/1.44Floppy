@@ -137,7 +137,7 @@ Every Academy wizard has a birth name and a **craft-name**, the word the valley'
 
 **Known as:** the Hacker Man (Basin folk), the Ancient Hacker (the Order), Himself (goblins, with a small bow), "you again" (Tamsin).
 
-**Seen as:** a hooded figure of ordinary height. He is built exactly like a wizard, and where a wizard's robe catches the light, his has nothing in it but two narrow glints. He carries a lantern. It is not a lantern.
+**Seen as:** a hooded figure of ordinary height. He is built exactly like a wizard, and where a wizard's robe catches the light, his has nothing in it but two narrow glints. He carries a lantern. It is not a lantern. At the Sector-Zero Rift he wears an armored construct `3.2 m` tall. That is a shell. The figure inside it is still the size of a wizard.
 
 **Heard as:** an old scholar reading aloud to himself in the next room. Calm, dry, never in a hurry, with a slight catch in the voice as if a word had to be fetched. He never shouts and never cackles.
 
@@ -199,6 +199,8 @@ These sit beside the four lines already recorded (*Sector zero-one mounted...*, 
 *Keep this out of dialogue until the reveal. The campaign document has the final say.*
 
 The Order reads the evidence as vandalism: he adds a star, a village vanishes. The evidence also fits the reverse. The seal is old and its marks are failing. When a place is about to be lost, he copies it somewhere safe and high up, and the original goes dark soon after. The lilies face the newest star because their roots still know what is in it. Every character should be able to defend the first reading. A careful player should begin to suspect the second.
+
+His motive is **morally gray**: he is an archivist trying to salvage a failing disk and migrate what is on it. Never write him as a plain villain, or as simply right.
 
 ---
 
@@ -408,7 +410,7 @@ They collect shutters, springs and **glitch-shards**: warm slivers shed near sea
 - *Testing a device:* "Stand there. No, *there* there. If you see yourself, don't wave."
 - *Offered a glitch-shard:* "Oh, she's *humming*. She knows the others. Quick-quick, sit her with the others."
 
-### Raiders — the Loud Cousins
+### Raider Goblins — the Loud Cousins
 
 The ones with cleavers, who hunt in pairs in Briarwood Deep. They have half the theology: they agree that satchels should be opened, and they have lost patience with asking. Other goblins find them embarrassing and invite them to every wedding.
 
@@ -494,7 +496,7 @@ One of them tends the glade. It carries water in two cupped hands from the river
 
 ### Below: Sector-Zero
 
-The Order uses the word only in writing. Goblins call it **the First Hole**. The Sentinels all face it when they fall. It is the place "where all begins", charted by the Astrolabe and by nothing else, and no creature in this chapter was born there. Foxes won't dig toward it. Stags walk around the air above it.
+The Order uses the word only in writing. Goblins call it **the First Hole**. The Sentinels all face it when they fall. It is the place "where all begins", charted by the Astrolabe and by nothing else, and no creature in this chapter was born there. It lies open in one place, the **Sector-Zero Rift** in the far north-east `(622, -612)`. The deepest seams at Moonfall and the paving under Sanctuary's Compass Hearth leak a little of it, and no more. Foxes won't dig toward it. Stags walk around the air above it.
 
 Only the moss has reached it. Pell has one pressed sample, unlabelled, in a book on the seventh row. It is growing in neat, square corners.
 
@@ -511,11 +513,16 @@ Only the moss has reached it. Pell has one pressed sample, unlabelled, in a book
 - **Aether, Loom and Spark** are the trio's names in the original project brief. They survive as craft-names. Aether bars doors, Loom ties things down, Spark interrupts.
 - Ysolde, Corvin, the five named Wardens, the six plaques, the region subtitles and the four recorded Hacker lines are used as they stand in the game.
 - The seal holds **1,474,560** marks, as in the in-game Library tome.
-- **Raiders** weren't in this codex's brief but are live in the game, so they have an entry.
+- **Raider Goblins** weren't in this codex's brief but are live in the game, so they have an entry. That is their full name; *Raider* is the short form.
+- **1.44 MB** is in-world lore and an aesthetic theme. The game is a full Godot PC game, and `build/floppy.exe` is the separate jam artifact.
+
+**Left open on purpose**
+
+Wren, the Vault wards that face inward, the seventh chair, what is in King Rattlebag's sack, and the new star are for players to discover in Acts II and III. No document or line of dialogue should settle them.
 
 **For the lead to decide**
 1. **The Phase 7 classes** suggest a fit: Ambrose as *Astral Warden*, Bryony as *Chrono-Binder*, Tamsin as *Arcane Striker*.
-2. **Backpack names differ in the game's own data.** The spec and the shop sell *Arcane Explorer's Pack* and *Master Relic Satchel*; `cozy_economy.gd` names the same tiers *Buckled Archivist's Scroll-Satchel* and *Runed Reliquary Field Pack*. This codex follows the spec.
+2. **Backpack names: settled.** Tiers 2 and 3 are *Arcane Explorer's Pack* and *Master Relic Satchel* in the spec, the shop and `cozy_economy.gd`.
 3. **"Seeker"** is both a standing rank and a faction. Section 3 makes that deliberate. If it confuses players, rename the faction to *the Open Hand*.
 
 **Threads left open on purpose:** who Wren is · which way the wards face, and why · whose chair is the seventh · what is at the bottom of the King's sack · what is inside the new star. Whichever story document resolves one should be the only one that does.

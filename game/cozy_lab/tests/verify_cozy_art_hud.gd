@@ -264,8 +264,12 @@ func _check_guard(creatures: CozyCreatures) -> void:
 		creatures.step(DT, wizard)
 		telegraph += DT
 		flare = maxf(flare, guard.skull.emission_energy_multiplier)
-	check(absf(telegraph - 0.3) <= DT + 0.001 and guard.state == Guard.ATTACK and guard.swings == 1,
-		"swings after a 300 ms telegraph (%d ms)" % roundi(telegraph * 1000))
+	check(absf(telegraph - 0.42) <= DT + 0.001 and guard.state == Guard.ATTACK and guard.swings == 1,
+		"swings after a 420 ms windup (%d ms)" % roundi(telegraph * 1000))
+	while not guard._struck and telegraph < 2.0:
+		creatures.step(DT, wizard)
+		telegraph += DT
+	check(telegraph >= 0.6 and absf(telegraph - 0.62) <= 2.0 * DT, "so the blow comes 620 ms after the first warning (%d ms)" % roundi(telegraph * 1000))
 	check(flare > guard.skull_glow * 1.5, "its eyes flare as warning")
 	_run_for(creatures, 1.5, wizard)
 	check(guard.swings >= 2, "and swings again")
